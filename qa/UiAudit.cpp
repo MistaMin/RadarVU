@@ -213,6 +213,12 @@ static bool stateRoundTrip() {
                   << (t ? t->get() : 0.0f) << " / " << (cl ? cl->get() : 0.0f) << "\n";
         ok = ok && customOk;
 
+        // A typed value may carry a typographic minus (U+2212) instead of the ASCII one.
+        const float typed = t ? t->convertFrom0to1(static_cast<juce::AudioProcessorParameter*>(t)->getValueForText(juce::String::charToString(0x2212) + "20.5 LUFS")) : 0.0f;
+        const bool typedOk = std::abs(typed + 20.5f) < 0.051f;
+        std::cout << (typedOk ? "  PASS" : "  FAIL") << "  typed target with a typographic minus: " << typed << "\n";
+        ok = ok && typedOk;
+
         juce::XmlElement previous("RadarVU");
         for (auto [id, index] : { std::pair<const char*, int> { "target", 0 }, { "ceiling", 2 } }) {
             auto* e = previous.createNewChildElement("PARAM");
