@@ -20,7 +20,7 @@ std::unique_ptr<juce::AudioParameterFloat> makeLevelParameter(const char* id, co
         .withLabel(unit)
         .withStringFromValueFunction([unit](float v, int) { return juce::String(v, 1) + " " + unit; })
         .withValueFromStringFunction([lo, hi, fallback](const juce::String& text) {
-            const auto t = text.retainCharacters("0123456789.-+\u2212").replace(juce::String::charToString(0x2212), "-");
+            const auto t = text.replace(juce::String::charToString(0x2212), "-").retainCharacters("0123456789.-+");
             return t.containsAnyOf("0123456789") ? juce::jlimit(lo, hi, t.getFloatValue()) : fallback;
         });
     return std::make_unique<juce::AudioParameterFloat>(id, name, range, fallback, attributes);
