@@ -134,6 +134,7 @@ pub struct Loudness {
     stage2: [Biquad; 2],
     tp_hist: [[f64; 24]; 2],
     tp_pos: usize,
+    tp_fill: u8,
     tp_max: f64,
     sample_max: f64,
     ring_e: Vec<f64>,
@@ -160,7 +161,7 @@ impl Loudness {
     pub fn new(sample_rate: f64) -> Self {
         let mut l = Self {
             sr: 48_000.0, stage1: [Biquad::default(); 2], stage2: [Biquad::default(); 2],
-            tp_hist: [[0.0; 24]; 2], tp_pos: 0, tp_max: 0.0, sample_max: 0.0,
+            tp_hist: [[0.0; 24]; 2], tp_pos: 0, tp_fill: 0, tp_max: 0.0, sample_max: 0.0,
             ring_e: vec![0.0; RING], ring_n: vec![0; RING], n_sub: 0, sub_energy: 0.0, sub_start: 0,
             samples: 0, edge: 48.0, win: [400, 3000, 10_000], win_e: [0.0; 3], win_n: [0; 3],
             integrated_hist: Histogram::new(), range_hist: Histogram::new(),
@@ -202,6 +203,7 @@ impl Loudness {
             self.stage2[c].z1 = 0.0; self.stage2[c].z2 = 0.0;
         }
         self.tp_hist = [[0.0; 24]; 2];
+        self.tp_fill = 0;
         self.tp_max = 0.0;
         self.sample_max = 0.0;
         self.ring_e.iter_mut().for_each(|v| *v = 0.0);
@@ -232,12 +234,16 @@ impl Loudness {
             h[self.tp_pos] = input[c];
             h[self.tp_pos + 12] = input[c];
             let taps = &h[self.tp_pos + 1..self.tp_pos + 13];
+            // Until the filter holds 12 real samples, the zeros before a signal already running
+            // (insert, RESET) would read as a step and overshoot by up to 1 dB: use the sample peak.
+            if self.tp_fill < 11 { self.tp_max = self.tp_max.max(input[c].abs()); continue; }
             for p in 0..4 {
                 let mut acc = 0.0;
                 for k in 0..12 { acc += TP_FIR[k][p] * taps[k]; }
                 self.tp_max = self.tp_max.max(acc.abs());
             }
         }
+        if self.tp_fill < 11 { self.tp_fill += 1; }
         self.tp_pos = (self.tp_pos + 1) % 12;
         self.sub_energy += energy;
         self.samples += 1;
@@ -438,6 +444,18 @@ mod tests {
         within(tp(6.0, -6.0206, 60.0), -6.0, "case 17");
         within(tp(8.0, -6.0206, 67.5), -6.0, "case 18");
         within(tp(4.0, 20.0 * 1.41f64.log10(), 45.0), 3.0, "case 19");
+    }
+
+    #[test]
+    fn reset_during_a_tone_does_not_raise_the_true_peak() {
+        // Seen in Pro Tools: RESET on a steady -20 dBFS tone read up to -19.0 dBTP.
+        let mut l = Loudness::new(SR);
+        let v = |i: usize| (0.1 * (std::f64::consts::TAU * 1000.0 * i as f64 / SR).sin()) as f32;
+        for i in 0..24_012 { l.process(v(i), v(i), true); }
+        l.reset(); // sample 24_012 is the crest of the wave
+        for i in 24_012..48_000 { l.process(v(i), v(i), true); }
+        let tp = l.readings().true_peak;
+        assert!((tp + 20.0).abs() < 0.1, "true peak after reset {tp}");
     }
 
     #[test]

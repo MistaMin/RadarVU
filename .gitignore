@@ -15,6 +15,7 @@
 /qa/*/zipfinal/aax/
 /qa/*/zipfinal/aax-validate.txt
 /qa/*/signed/
+/qa/*/protools/
 
 # QA evidence: keep reports and logs, drop bulky media and host project files
 qa/**/*.wav

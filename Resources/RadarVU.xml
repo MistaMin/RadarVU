@@ -56,6 +56,35 @@
                     <Cell row='4' col='1' knobID="skin" inOutButtonID="" selectButtonID=""/>
                 </Page>
 			</PageTable>
+			<PageTable type='PgTL' pgsz='1'>
+				<Page num='1'>
+					<ID>MasterBypassID</ID>
+				</Page>
+				<Page num='2'>
+					<ID>meter</ID>
+				</Page>
+				<Page num='3'>
+					<ID>reference</ID>
+				</Page>
+				<Page num='4'>
+					<ID>target</ID>
+				</Page>
+				<Page num='5'>
+					<ID>ceiling</ID>
+				</Page>
+				<Page num='6'>
+					<ID>window</ID>
+				</Page>
+				<Page num='7'>
+					<ID>mode</ID>
+				</Page>
+				<Page num='8'>
+					<ID>resolution</ID>
+				</Page>
+				<Page num='9'>
+					<ID>skin</ID>
+				</Page>
+			</PageTable>
 		</PTLayout>
 	</PageTableLayouts>
 	<ControlNamesVariations>
@@ -74,7 +103,7 @@
 			</RTAS>
 		</PluginList>
 		<DiscCtrls>
-			<CtrlID>kind</CtrlID>
+			<CtrlID>meter</CtrlID>
 			<CtrlID>reference</CtrlID>
 			<CtrlID>MasterBypassID</CtrlID>
 		</DiscCtrls>
