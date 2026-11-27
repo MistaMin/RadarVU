@@ -1,0 +1,131 @@
+==> Sign bundles (Developer ID, hardened runtime, timestamp)
+./build/release-macos/RadarVU_artefacts/Release/VST3/RadarVU.vst3: replacing existing signature
+./build/release-macos/RadarVU_artefacts/Release/VST3/RadarVU.vst3: valid on disk
+./build/release-macos/RadarVU_artefacts/Release/VST3/RadarVU.vst3: satisfies its Designated Requirement
+./build/release-macos/RadarVU_artefacts/Release/AU/RadarVU.component: replacing existing signature
+./build/release-macos/RadarVU_artefacts/Release/AU/RadarVU.component: valid on disk
+./build/release-macos/RadarVU_artefacts/Release/AU/RadarVU.component: satisfies its Designated Requirement
+./build/release-macos/RadarVU_artefacts/Release/CLAP/RadarVU.clap: replacing existing signature
+./build/release-macos/RadarVU_artefacts/Release/CLAP/RadarVU.clap: valid on disk
+./build/release-macos/RadarVU_artefacts/Release/CLAP/RadarVU.clap: satisfies its Designated Requirement
+./build/release-macos/RadarVU_artefacts/Release/LV2/RadarVU.lv2/libRadarVU.so: replacing existing signature
+./build/release-macos/RadarVU_artefacts/Release/LV2/RadarVU.lv2/libRadarVU.so: valid on disk
+./build/release-macos/RadarVU_artefacts/Release/LV2/RadarVU.lv2/libRadarVU.so: satisfies its Designated Requirement
+==> AAX: Developer ID, then PACE Eden signature
+==> 1. Applying Apple Developer ID codesign (Hardened Runtime & Timestamp)
+./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin: replacing existing signature
+--prepared:./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle
+--validated:./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle
+./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin: valid on disk
+./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin: satisfies its Designated Requirement
+==> 2. Applying PACE Eden digital signature via wraptool
+Signing this executable:     ""./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin""
+  to this output location:    ""/private/var/folders/ws/dc4h6lrj7j18p3kv5ydd62040000gn/T/tmp.d8fo5rsTos/RadarVU.aaxplugin""
+  with this wrap config guid: "77661BB0-D60F-11F1-804C-005056928F3B"
+
+Asking the server for wrap data associated with the specified GUID...
+  The cached wrap config is up-to-date...
+  The cached wrapper binaries appear valid...
+
+Digitally signing the target executable with the following credentials:
+  codesign tool signing identity: "Developer ID Application: Marcos Deida (ZQYU67JUBH)"
+
+Checking the "PACE Tools" license to run this tool...
+  License Verified.
+Copying the target to a temp folder:
+  Target binary: "./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin"
+  Temp location: "/var/folders/ws/dc4h6lrj7j18p3kv5ydd62040000gn/T/e8eea117-f160-4ec3-83dd-efc247001c4f/RadarVU_signed.aaxplugin"
+
+Digitally signing the binary:
+  Dsig dest:     "/var/folders/ws/dc4h6lrj7j18p3kv5ydd62040000gn/T/e8eea117-f160-4ec3-83dd-efc247001c4f/RadarVU_signed.aaxplugin"
+
+Version 1 signature compatibility is currently enabled (either by default or by
+command-line option '--dsig1-compat on'). Older versions of popular tools such
+as Avid's Pro Tools 10 (2011) use this signature format. This compatibility
+places a symbolic link (symlink) in the signed package. The symlink makes the
+package subject to corruption when copied with file utilities such as 'cp'.
+Future versions of wraptool will disable this compatibility by default.
+
+Warning! This binary has a valid existing platform digital signature.
+  This situation could happen if the binary was already signed at the platform level.
+  Regardless, we're replacing the signature, using your specified credentials.
+
+Using this codesign command:
+  /usr/bin/codesign --force --sign Developer ID Application: Marcos Deida (ZQYU67JUBH) --no-strict /var/folders/ws/dc4h6lrj7j18p3kv5ydd62040000gn/T/e8eea117-f160-4ec3-83dd-efc247001c4f/RadarVU_signed.aaxplugin 
+
+Copying the target to the destination:
+  Target Dest:   "/private/var/folders/ws/dc4h6lrj7j18p3kv5ydd62040000gn/T/tmp.d8fo5rsTos/RadarVU.aaxplugin"
+
+Successfully signed this executable: "/private/var/folders/ws/dc4h6lrj7j18p3kv5ydd62040000gn/T/tmp.d8fo5rsTos/RadarVU.aaxplugin"
+==> 3. Verifying PACE Eden digital signature
+Using the default wraptool account for this operation: mistamin
+Performing a "verify" operation...
+
+  using the installed wrapper binaries located here: "/Applications/PACEAntiPiracy/Eden/Fusion/Versions/6/lib/wrapper"
+
+Checking the "PACE Tools" license to run this tool...
+  License Verified.
+The digital signature was verified:
+  Signature version:      kBinarySigVersion1
+  Signer name:            Mista Min
+  Signer GUID:            89DFC074-ED5E-7197-7FE4-E95E3107D50C
+  Signer PublisherId:     0x116f0e65
+  Product name:           RadarVU
+  Product GUID:           5A34F6B0-D60F-11F1-9F2A-00505692C25A
+  Product AuthId:         0xfe72242e
+  Platform:               mac
+  Signing system name:    Darwin
+  Signing system release: 24.6.0
+  Signing system version: Darwin Kernel Version 24.6.0: Fri Feb 27 19:31:41 PST 2026; root:xnu-11417.140.69.709.8~1/RELEASE_ARM64_T6000
+  Signing tool:           WrapInstaller v6.0.2, 7088da2c
+  Date signed GMT:        2026-11-27T14:08:13
+  Date Signed local:      2026-11-27T15:08:13
+
+The binary was signed, but not wrapped.
+
+Verify operation completed.
+
+✓ Successfully signed and verified AAX plugin: ./build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin
+==> Manual and licence texts
+collected 34 license files into ./dist/release-1.1.0/macos/work/docs/Licenses/third-party
+./output/pdf/RadarVU-User-Manual.pdf
+==> Component packages
+removed 11 AppleDouble entries; 12 entries remain
+removed 10 AppleDouble entries; 11 entries remain
+removed 10 AppleDouble entries; 11 entries remain
+removed 5 AppleDouble entries; 6 entries remain
+removed 24 AppleDouble entries; 25 entries remain
+removed 89 AppleDouble entries; 90 entries remain
+==> Installer: build, sign, notarise, staple
+productbuild: Wrote product to ./dist/release-1.1.0/macos/work/unsigned.pkg
+productbuild: Supported OS versions: [Min: 11.0, Before: None]
+productsign: using timestamp authority for signature
+productsign: signing product with identity "Developer ID Installer: Marcos Deida (ZQYU67JUBH)" from keychain ~/Library/Keychains/login.keychain-db
+productsign: adding certificate "Developer ID Certification Authority"
+productsign: adding certificate "Apple Root CA"
+productsign: Wrote signed product archive to ./dist/release-1.1.0/macos/release/RadarVU-1.1.0-macos.pkg
+Conducting pre-submission checks for RadarVU-1.1.0-macos.pkg and initiating connection to the Apple notary service...
+Submission ID received
+  id: 0c8cabc5-4b5a-4b46-9cb2-9669de6b6350
+Successfully uploaded file
+  id: 0c8cabc5-4b5a-4b46-9cb2-9669de6b6350
+  path: ./dist/release-1.1.0/macos/release/RadarVU-1.1.0-macos.pkg
+Waiting for processing to complete.
+
+Current status: In Progress...
+Current status: In Progress....
+Current status: In Progress.....
+Current status: In Progress......
+Current status: Accepted.......Processing complete
+  id: 0c8cabc5-4b5a-4b46-9cb2-9669de6b6350
+  status: Accepted
+
+Processing: ./dist/release-1.1.0/macos/release/RadarVU-1.1.0-macos.pkg
+Processing: ./dist/release-1.1.0/macos/release/RadarVU-1.1.0-macos.pkg
+The staple and validate action worked!
+./dist/release-1.1.0/macos/release/RadarVU-1.1.0-macos.pkg: accepted
+source=Notarized Developer ID
+==> Manifest
+manifest: RadarVU-1.1.0-macos.pkg 4a455bdaf312e28c7a329c99be12e4b21450201d932efc6a9f0a5153d8a97fdc
+done: ./dist/release-1.1.0/macos/release
+exit 0

@@ -1,0 +1,23 @@
+codesign ok: vst3.pkg/Payload/RadarVU.vst3 (CodeDirectory v=20500 size=99936 flags=0x10000(runtime) hashes=3116+3 location=embedded TeamIdentifier=ZQYU67JUBH )
+codesign ok: au.pkg/Payload/RadarVU.component (CodeDirectory v=20500 size=97632 flags=0x10000(runtime) hashes=3044+3 location=embedded TeamIdentifier=ZQYU67JUBH )
+codesign ok: clap.pkg/Payload/RadarVU.clap (CodeDirectory v=20500 size=97600 flags=0x10000(runtime) hashes=3043+3 location=embedded TeamIdentifier=ZQYU67JUBH )
+codesign ok: aax.pkg/Payload/RadarVU.aaxplugin (CodeDirectory v=20400 size=98072 flags=0x0(none) hashes=3058+3 location=embedded TeamIdentifier=ZQYU67JUBH )
+codesign ok: lv2 binary
+The digital signature was verified:
+  Date signed GMT:        2026-11-27T14:08:13
+       0
+1
+vst3.pkg/Payload/RadarVU.vst3: x86_64 arm64 v1.1.0 class=modern   "OGBuildClass" => "modern"  "OGMinOS" => "11.0"
+au.pkg/Payload/RadarVU.component: x86_64 arm64 v1.1.0 class=modern   "OGBuildClass" => "modern"  "OGMinOS" => "11.0"
+clap.pkg/Payload/RadarVU.clap: x86_64 arm64 v1.1.0 class=modern   "OGBuildClass" => "modern"  "OGMinOS" => "11.0"
+aax.pkg/Payload/RadarVU.aaxplugin: x86_64 arm64 v1.1.0 class=modern   "OGBuildClass" => "modern"  "OGMinOS" => "11.0"
+./dist/release-1.1.0/macos/payload/docs.pkg/Payload/RadarVU:
+Licenses
+Manual
+
+./dist/release-1.1.0/macos/payload/docs.pkg/Payload/RadarVU/Licenses:
+BINARY_LICENSE.txt
+CHANGELOG.md
+LICENSE
+THIRD_PARTY_LICENSES.md
+third-party

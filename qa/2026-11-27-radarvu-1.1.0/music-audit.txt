@@ -1,0 +1,75 @@
+hosted VST3: ./dist/release-1.1.0/macos/payload/vst3.pkg/Payload/RadarVU.vst3 (the file inside the installer)
+{
+  "source": "./qa/2026-11-27-radarvu-1.1.0/reaper-au/base.wav",
+  "plugin_binary": "./dist/release-1.1.0/macos/payload/vst3.pkg/Payload/RadarVU.vst3",
+  "parameter_names": [
+    "Meter type",
+    "Reference level",
+    "Target level",
+    "True-peak ceiling",
+    "Sweep window",
+    "Display mode",
+    "Radar resolution",
+    "Colour skin",
+    "Bypass"
+  ],
+  "start_seconds": 0.75,
+  "duration_seconds": 2.25,
+  "sample_rate": 48000,
+  "block_size": 512,
+  "window_index": 1,
+  "resolution_index": 3,
+  "skin_index": 3,
+  "width": 1100,
+  "frames_painted": 0,
+  "gui_check": "SKIPPED: native VST3 view cannot be captured by offscreen component rendering",
+  "paint_mean_ms": null,
+  "paint_p95_ms": null,
+  "state_round_trip": true,
+  "editor_recreated": true,
+  "process_total_ms": 5.450293000000003,
+  "max_audio_difference": 0.0,
+  "finite_audio": true,
+  "max_commands": 0,
+  "max_points_per_command": 0,
+  "readouts": "",
+  "pass": true
+}
+exit 0
+direct, 1440 points, Matrix:
+{
+  "source": "./qa/2026-11-27-radarvu-1.1.0/reaper-au/base.wav",
+  "plugin_binary": "direct processor/editor",
+  "parameter_names": [
+    "Meter type",
+    "Reference level",
+    "Target level",
+    "True-peak ceiling",
+    "Sweep window",
+    "Display mode",
+    "Radar resolution",
+    "Colour skin"
+  ],
+  "start_seconds": 0.75,
+  "duration_seconds": 2.25,
+  "sample_rate": 48000,
+  "block_size": 512,
+  "window_index": 1,
+  "resolution_index": 3,
+  "skin_index": 3,
+  "width": 1100,
+  "frames_painted": 68,
+  "gui_check": "PASS: actual editor rendered offscreen",
+  "paint_mean_ms": 9.557912397058825,
+  "paint_p95_ms": 10.060207999999999,
+  "state_round_trip": true,
+  "editor_recreated": true,
+  "process_total_ms": 5.429418000000001,
+  "max_audio_difference": 0.0,
+  "finite_audio": true,
+  "max_commands": 717,
+  "max_points_per_command": 32,
+  "readouts": "RADARVU | METER · LUFS | METER LOUDNESS | REF −18.0 | TARGET −14.0 LUFS | CEILING −1.0 dBTP | SWEEP 10 s | FILL | FFT | ↺ RESET | RADAR | SPEC | MOMENTARY | −8.7 LUFS | SHORT-TERM 3 s | −10.2 LUFS | INTEGRATED | −10.2 LUFS | TRUE PEAK dBTP | −2.6 dBTP | LOUDNESS RANGE | settling | -45 | -30 | -15 | 0 | STEREO | LOUDNESS −8.7 | PK −2.6 | PHASE | RADAR RESOLUTION | COLOUR SKIN | POINTS 1440  ▾ | MATRIX  ▾ | ",
+  "pass": true
+}
+exit 0

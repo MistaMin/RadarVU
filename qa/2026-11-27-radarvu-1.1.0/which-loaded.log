@@ -1,0 +1,17 @@
+{"pid": 70272}
+{
+ "fx": 0,
+ "name": "VST3: RadarVU (OpenGrid)",
+ "latency": "0",
+ "numParams": 12
+}
+{
+ "fx": 0,
+ "name": "AU: RadarVU (OpenGrid)",
+ "latency": "0",
+ "numParams": 11
+}
+/Library/Audio/Plug-Ins/VST3/RadarVU.vst3/Contents/MacOS/RadarVU 
+~/Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU 
+. 
+./qa/2026-11-27-radarvu-1.1.0/reaper-which/reaper.log 
