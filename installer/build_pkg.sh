@@ -102,6 +102,8 @@ plistlib.dump(items, open(p, "wb"))
 PY
   pkgbuild --root "$stage" --component-plist "$OUT/work/$id.plist" --identifier "com.opengrid.radarvu.$id" \
     --version "$VERSION" --install-location "$dest" "$OUT/work/$id.pkg" > /dev/null
+  # pkgbuild stores macOS's protected provenance attribute as "._" entries; take them out again.
+  python3 installer/strip_appledouble.py "$OUT/work/$id.pkg"
   {
     echo "  <choice id=\"$id\" title=\"$title\"><pkg-ref id=\"com.opengrid.radarvu.$id\"/></choice>"
     echo "  <pkg-ref id=\"com.opengrid.radarvu.$id\" version=\"$VERSION\">$id.pkg</pkg-ref>"
@@ -117,7 +119,10 @@ productsign --timestamp --sign "$INSTALLER_ID" "$OUT/work/unsigned.pkg" "$OUT/re
 xcrun notarytool submit "$OUT/release/$PKG" --keychain-profile AC_NOTARY --wait
 xcrun stapler staple "$OUT/release/$PKG"
 spctl --assess --type install -v "$OUT/release/$PKG"
-if pkgutil --payload-files "$OUT/release/$PKG" | grep -E '(^|/)\._|\.DS_Store'; then echo "AppleDouble files in the pkg" >&2; exit 1; fi
+pkgutil --expand "$OUT/release/$PKG" "$OUT/work/expanded"
+for payload in "$OUT/work/expanded"/*.pkg/Payload; do
+  if gzip -dc "$payload" | cpio -t 2>/dev/null | grep -E '(^|/)\._|\.DS_Store'; then echo "AppleDouble files in $payload" >&2; exit 1; fi
+done
 
 echo "==> Manifest"
 python3 tools/write_manifest.py "$OUT/release" "$VERSION" 11.0
