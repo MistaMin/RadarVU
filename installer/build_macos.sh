@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Builds and tests RadarVU for macOS (universal arm64 + x86_64): VST3, AU, CLAP, LV2, AAX and the Standalone
 # app, and stamps the build class (modern, macOS 11.0) into each bundle. Nothing is signed here.
-# installer/build_bundles_zip.sh then signs, zips and notarises the bundles for the Plugin Manager.
+# installer/build_pkg.sh then signs the bundles and builds the notarised installer package.
 set -euo pipefail
 export COPYFILE_DISABLE=1
 cd "$(dirname "$0")/.."

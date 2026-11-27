@@ -14,7 +14,15 @@ The centre of the window is a **radar scope**. A sweep line turns once every **s
 
 ## Installing and formats
 
-RadarVU is available as VST3, Audio Unit (macOS), CLAP, LV2, AAX and a Standalone application. Install the formats your host uses. The plug-in reports company name OpenGrid in your host.
+RadarVU comes as VST3, CLAP and LV2 on macOS, Windows and Linux, plus Audio Unit and AAX on macOS. Install the formats your host uses. The plug-in reports company name OpenGrid in your host.
+
+- **macOS** (11 or later, Apple silicon and Intel): open `RadarVU-<version>-macos.pkg` and choose the formats.
+- **Windows** (10 or later, x64): run `RadarVU-<version>-windows-x64-setup.exe` and choose the formats.
+- **Linux** (x86_64, glibc 2.35 or later): unpack `RadarVU-<version>-linux-x86_64.tar.gz` and copy the folders under `usr/lib` to `~/.vst3`, `~/.clap` and `~/.lv2`, or to `/usr/lib`.
+
+A Standalone application can be built from the source; the installers do not include it.
+
+In Pro Tools, the eight parameters appear in the Plug-In Automation dialog from version 1.1.0 on.
 
 > AAX and Pro Tools are trademarks of Avid Technology, Inc.
 
@@ -95,4 +103,4 @@ On the level meters, 0 is the REF setting.
 
 ## Version
 
-This manual describes RadarVU 1.0.1. See the changelog for what changed since 1.0.0.
+This manual describes RadarVU 1.1.0. See the changelog for what changed since 1.0.0.

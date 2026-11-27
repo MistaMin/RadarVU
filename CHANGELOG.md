@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-11-27)
 
 - Fixed mono tracks: a mono bus only had the first half of every host block metered, each sample doubled, so the second half was ignored and the frequencies read an octave low. It is now metered in full as one channel. Stereo is unchanged.
 - The meter is shared between the audio thread and the editor under one lock, so a parameter change during playback cannot tear the radar history.
 - Host blocks larger than the size announced to `prepareToPlay` no longer allocate memory on the audio thread.
 - The editor no longer allocates its drawing buffer on every repaint.
 - Builds again with the current GoodLookin DRI (v0.2.1); the dependency now requires that version.
+- Pro Tools: the Plug-In Automation dialog now lists the eight parameters and Master Bypass. The AAX page-table file had no default (`PgTL`) table, so the list was empty and nothing could be automated in Pro Tools.
+- True peak no longer reads up to 1 dB high after RESET, or after inserting the plug-in, while a signal is already running.
+- macOS now ships as a signed, notarised installer package (`.pkg`) with one choice per format.
+- New: Windows (x64) installer and Linux (x86_64) archive with VST3, CLAP and LV2.
 - README: removed the AES-17 and EBU slow-mode options, which the plug-in never exposed.
 
 ## 1.0.1 (2026-11-07)

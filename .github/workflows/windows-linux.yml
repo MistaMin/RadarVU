@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: MIT
+# Builds, tests and packages RadarVU for Windows (x64) and Linux (x86_64) in VST3, CLAP and LV2: the release's
+# Windows installer and Linux archive. macOS is built, signed, PACE-signed and notarised on a Mac
+# (installer/build_macos.sh, installer/build_pkg.sh); the AAX SDK is not available here.
+#
+# RadarVU expects its dependencies next to it, so each job checks out the same layout at pinned commits:
+#   RadarVU/                      this repository
+#   audiogridder/JUCE             JUCE
+#   instruments/GoodLookinDri     the Rust drawing library (a path dependency of dsp/)
+#   clap-juce-extensions          the CLAP wrapper
+# Every job uploads its package, its checksum and its QA logs (Rust tests, the offscreen UI audit,
+# pluginval on the VST3 and clap-validator on the CLAP).
+name: Windows and Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["release/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JUCE_REF: d60b7a78030661574a615b586d9325ba7a7fa7dd # JUCE 9.0.5
+  GOODLOOKINDRI_REF: 3fe04263a7e1eb21931717393d0f1d705417e884
+  CLAP_JUCE_REF: 6bde108329ff9fc24404b79b8b397261a75cf6a8
+  CLAP_VALIDATOR_REF: "0.4.1"
+  PLUGINVAL_VERSION: v1.0.4
+  CARGO_TERM_COLOR: never
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: RadarVU }
+      - uses: actions/checkout@v4
+        with: { repository: MistaMin/JUCE, ref: "${{ env.JUCE_REF }}", path: audiogridder/JUCE }
+      - uses: actions/checkout@v4
+        with: { repository: MistaMin/GoodLookinDri, ref: "${{ env.GOODLOOKINDRI_REF }}", path: instruments/GoodLookinDri }
+      - uses: actions/checkout@v4
+        with: { repository: free-audio/clap-juce-extensions, ref: "${{ env.CLAP_JUCE_REF }}", submodules: recursive, path: clap-juce-extensions }
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Read the version
+        run: |
+          $v = [regex]::Match((Get-Content RadarVU/CMakeLists.txt -Raw), 'project\(RadarVU VERSION ([0-9.]+)\)').Groups[1].Value
+          "VERSION=$v" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force qa | Out-Null
+          rustc -vV | Tee-Object qa/toolchain.txt
+
+      - name: Rust tests
+        working-directory: RadarVU
+        run: |
+          cargo test --locked --release --manifest-path dsp/Cargo.toml --lib 2>&1 | Tee-Object "$env:GITHUB_WORKSPACE/qa/cargo-test.txt"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build VST3, CLAP and LV2
+        working-directory: RadarVU
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DRADARVU_BUILD_AAX=OFF -DRADARVU_BUILD_QA=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release --parallel --target RadarVU_VST3 RadarVU_CLAP RadarVU_LV2 RadarVU_QA
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Offscreen UI audit
+        working-directory: RadarVU
+        run: |
+          $qa = Get-ChildItem build/RadarVU_QA_artefacts/Release -Filter *.exe | Select-Object -First 1
+          & $qa.FullName "$env:RUNNER_TEMP\ui" 2>&1 | Tee-Object "$env:GITHUB_WORKSPACE/qa/ui-audit.txt"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # pluginval hosts the VST3 at strictness 10, editor included.
+      - name: pluginval
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip" -OutFile pv.zip
+          Expand-Archive pv.zip -DestinationPath pv
+          $pv = Get-ChildItem pv -Recurse -Filter pluginval.exe | Select-Object -First 1
+          $p = Start-Process $pv.FullName -ArgumentList '--strictness-level','10','--validate-in-process','--output-dir','qa','--validate','RadarVU\build\RadarVU_artefacts\Release\VST3\RadarVU.vst3' -NoNewWindow -Wait -PassThru -RedirectStandardOutput qa/pluginval-vst3.txt
+          Get-Content qa/pluginval-vst3.txt
+          if ($p.ExitCode) { exit $p.ExitCode }
+
+      - name: clap-validator
+        run: |
+          cargo install --git https://github.com/free-audio/clap-validator --tag $env:CLAP_VALIDATOR_REF --locked --root "$env:RUNNER_TEMP/cv"
+          & "$env:RUNNER_TEMP/cv/bin/clap-validator.exe" validate RadarVU/build/RadarVU_artefacts/Release/CLAP/RadarVU.clap 2>&1 | Tee-Object qa/clap-validator.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Installer
+        run: |
+          python RadarVU/tools/collect_licenses.py RadarVU/build "$env:GITHUB_WORKSPACE\licenses" win
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          & $iscc /Qp "/DAppVersion=$env:VERSION" "/DArt=$env:GITHUB_WORKSPACE\RadarVU\build\RadarVU_artefacts\Release" `
+            "/DLicenses=$env:GITHUB_WORKSPACE\licenses" "/DRoot=$env:GITHUB_WORKSPACE\RadarVU" "/DOut=$env:GITHUB_WORKSPACE" `
+            RadarVU\installer\windows\RadarVU.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = "RadarVU-$env:VERSION-windows-x64-setup.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $exe" | Set-Content -NoNewline "$exe.sha256"
+          Get-Content "$exe.sha256"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RadarVU-windows-x64
+          path: |
+            RadarVU-*-windows-x64-setup.exe
+            RadarVU-*-windows-x64-setup.exe.sha256
+            qa/
+
+  linux:
+    name: Linux x86_64
+    # 22.04: glibc 2.35, so the plug-ins load on distributions from 2022 on.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: RadarVU }
+      - uses: actions/checkout@v4
+        with: { repository: MistaMin/JUCE, ref: "${{ env.JUCE_REF }}", path: audiogridder/JUCE }
+      - uses: actions/checkout@v4
+        with: { repository: MistaMin/GoodLookinDri, ref: "${{ env.GOODLOOKINDRI_REF }}", path: instruments/GoodLookinDri }
+      - uses: actions/checkout@v4
+        with: { repository: free-audio/clap-juce-extensions, ref: "${{ env.CLAP_JUCE_REF }}", submodules: recursive, path: clap-juce-extensions }
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Dependencies, version
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build pkg-config xvfb libasound2-dev libjack-jackd2-dev libx11-dev libxcomposite-dev \
+            libxi-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libfreetype6-dev \
+            libfontconfig1-dev libgl1-mesa-dev libcurl4
+          echo "VERSION=$(sed -n 's/^project(RadarVU VERSION \([0-9.]*\)).*/\1/p' RadarVU/CMakeLists.txt)" >> "$GITHUB_ENV"
+          mkdir -p qa
+          { rustc -vV; ldd --version | head -1; } | tee qa/toolchain.txt
+
+      - name: Rust tests
+        working-directory: RadarVU
+        run: |
+          set -o pipefail
+          cargo test --locked --release --manifest-path dsp/Cargo.toml --lib 2>&1 | tee "$GITHUB_WORKSPACE/qa/cargo-test.txt"
+
+      - name: Build VST3, CLAP and LV2
+        working-directory: RadarVU
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRADARVU_BUILD_AAX=OFF -DRADARVU_BUILD_QA=ON
+          cmake --build build --target RadarVU_VST3 RadarVU_CLAP RadarVU_LV2 RadarVU_QA
+
+      - name: Offscreen UI audit
+        working-directory: RadarVU
+        run: |
+          set -o pipefail
+          qa=$(find build/RadarVU_QA_artefacts/Release -maxdepth 1 -type f -perm -u+x | head -1)
+          xvfb-run -a "$qa" "$RUNNER_TEMP/ui" 2>&1 | tee "$GITHUB_WORKSPACE/qa/ui-audit.txt"
+
+      # pluginval hosts the VST3 at strictness 10 on a virtual display, editor included.
+      - name: pluginval
+        run: |
+          set -o pipefail
+          curl -fsSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_Linux.zip"
+          unzip -q pv.zip -d pv && chmod +x pv/pluginval
+          xvfb-run -a pv/pluginval --strictness-level 10 --validate-in-process --output-dir qa \
+            --validate RadarVU/build/RadarVU_artefacts/Release/VST3/RadarVU.vst3 2>&1 | tee qa/pluginval-vst3.txt
+
+      - name: clap-validator
+        run: |
+          set -o pipefail
+          cargo install --git https://github.com/free-audio/clap-validator --tag "$CLAP_VALIDATOR_REF" --locked --root "$RUNNER_TEMP/cv"
+          xvfb-run -a "$RUNNER_TEMP/cv/bin/clap-validator" validate RadarVU/build/RadarVU_artefacts/Release/CLAP/RadarVU.clap 2>&1 | tee qa/clap-validator.txt
+
+      - name: Archive
+        run: |
+          set -e
+          art=RadarVU/build/RadarVU_artefacts/Release
+          name="RadarVU-$VERSION-linux-x86_64"
+          root="stage/$name"
+          mkdir -p "$root/usr/lib/clap" "$root/usr/lib/lv2" "$root/usr/lib/vst3" "$root/usr/share/doc/radarvu"
+          cp "$art/CLAP/RadarVU.clap" "$root/usr/lib/clap/"
+          cp -R "$art/LV2/RadarVU.lv2" "$root/usr/lib/lv2/"
+          cp -R "$art/VST3/RadarVU.vst3" "$root/usr/lib/vst3/"
+          (cd RadarVU && cp LICENSE BINARY_LICENSE.txt THIRD_PARTY_LICENSES.md CHANGELOG.md docs/USER_MANUAL.md "../$root/usr/share/doc/radarvu/")
+          python3 RadarVU/tools/collect_licenses.py RadarVU/build "$root/usr/share/doc/radarvu/third-party" linux
+          tar -C stage --owner=0 --group=0 -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" | tee "$name.tar.gz.sha256"
+          tar -tzf "$name.tar.gz" | tee qa/archive-contents.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RadarVU-linux-x86_64
+          path: |
+            RadarVU-*-linux-x86_64.tar.gz
+            RadarVU-*-linux-x86_64.tar.gz.sha256
+            qa/

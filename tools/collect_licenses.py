@@ -30,7 +30,7 @@ def main():
     build, dest, platform = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3]
     c = cache(build)
     juce = Path(c.get("JUCE_DIR") or build / "_deps/juce-src")
-    candidates = [c.get("FETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS"), c.get("ARCVU_CLAP_EXT_SOURCE"), build / "_deps/clap-juce-extensions-src"]
+    candidates = [c.get("FETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS"), c.get("RADARVU_CLAP_EXT_SOURCE"), build / "_deps/clap-juce-extensions-src"]
     clap = next((Path(x) for x in candidates if x and (Path(x) / "LICENSE.md").exists()), Path(candidates[-1]))
     if dest.exists():
         shutil.rmtree(dest)
@@ -48,7 +48,7 @@ def main():
     put(clap / "LICENSE.md", "CLAP/clap-juce-extensions-LICENSE.md")
     put(clap / "clap-libs/clap/LICENSE", "CLAP/clap-LICENSE")
     put(clap / "clap-libs/clap-helpers/LICENSE", "CLAP/clap-helpers-LICENSE")
-    aax = Path(c.get("ARCVU_AAX_SDK_PATH") or root / "../aax-sdk-2-8-1")
+    aax = Path(c.get("RADARVU_AAX_SDK_PATH") or root / "../aax-sdk-2-8-1")
     if (aax / "LICENSE.txt").exists():
         put(aax / "LICENSE.txt", "AAX-SDK/LICENSE.txt")
 

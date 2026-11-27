@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Signs, notarises and zips the RadarVU macOS bundles for the Plugin Manager, following the wiki's
-# Make-Plugin-Release Step 5.4: bundle zip + opengrid-manifest.json, no pkg, no dmg, nothing on GitHub.
+# Signs the RadarVU macOS bundles and builds the signed, notarised installer RadarVU-<version>-macos.pkg
+# (one choice per format), following the wiki's Make-Plugin-Release Steps 4.2, 5.1 and 5.2.
 # Run installer/build_macos.sh first (it builds the universal bundles and stamps the build class).
-# The result is staged in dist/release-<version>/bundles; it is copied to "Release Binaries" only after the
+# The result is staged in dist/release-<version>/macos; it is copied to "Release Binaries" only after the
 # user approves, and RELEASE-READY and the upload are the user's.
 #   INCLUDE_STANDALONE=1 (default) or 0;  SKIP_SIGN=1 reuses bundles already signed in the build tree
 set -euo pipefail
@@ -11,14 +11,16 @@ export COPYFILE_DISABLE=1
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 VERSION=$(sed -n 's/^project(RadarVU VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
-ART="$ROOT/build/release-macos/RadarVU_artefacts/Release"
-OUT="$ROOT/dist/release-$VERSION/bundles"
+BUILD=build/release-macos
+ART="$ROOT/$BUILD/RadarVU_artefacts/Release"
+OUT="$ROOT/dist/release-$VERSION/macos"
 APP_ID=${RADARVU_APP_ID:-"Developer ID Application: Marcos Deida (ZQYU67JUBH)"}
+INSTALLER_ID=${RADARVU_INSTALLER_ID:-"Developer ID Installer: Marcos Deida (ZQYU67JUBH)"}
 PACE_ACCOUNT=${RADARVU_PACE_ACCOUNT:-mistamin}
 AAX_WCGUID=${RADARVU_AAX_WCGUID:-"77661BB0-D60F-11F1-804C-005056928F3B"}
-SKILL_DIR=${SKILL_DIR:-"/Volumes/Developer/DSP Engineering Wiki/skills/Make-Plugin-Release"}
+SKILL_DIR=${SKILL_DIR:-"/Volumes/Developer/Skills/Make-Plugin-Release"}
 INCLUDE_STANDALONE=${INCLUDE_STANDALONE:-1}
-ZIP="RadarVU-$VERSION-macos.zip"
+PKG="RadarVU-$VERSION-macos.pkg"
 
 if [ "${SKIP_SIGN:-0}" = 1 ]; then
   echo "==> Reusing the bundles signed by the previous run (SKIP_SIGN=1)"
@@ -40,7 +42,7 @@ echo "==> AAX: Developer ID, then PACE Eden signature"
 
 fi
 
-rm -rf "$OUT"; mkdir -p "$OUT/root" "$OUT/work"
+rm -rf "$OUT"; mkdir -p "$OUT/work"
 if [ "$INCLUDE_STANDALONE" = 1 ]; then
   echo "==> Standalone: sign, notarise, staple"
   codesign --force --deep --timestamp --options runtime --entitlements installer/standalone.entitlements \
@@ -51,23 +53,71 @@ if [ "$INCLUDE_STANDALONE" = 1 ]; then
   xcrun stapler staple "$ART/Standalone/RadarVU.app"
 fi
 
-echo "==> Stage the zip payload"
-R="$OUT/root"; P="$R/Library/Audio/Plug-Ins"
-mkdir -p "$P/VST3" "$P/Components" "$P/CLAP" "$P/LV2" "$R/Library/Application Support/Avid/Audio/Plug-Ins"
-ditto "$ART/VST3/RadarVU.vst3" "$P/VST3/RadarVU.vst3"
-ditto "$ART/AU/RadarVU.component" "$P/Components/RadarVU.component"
-ditto "$ART/CLAP/RadarVU.clap" "$P/CLAP/RadarVU.clap"
-ditto "$ART/LV2/RadarVU.lv2" "$P/LV2/RadarVU.lv2"
-ditto "$ART/AAX/RadarVU.aaxplugin" "$R/Library/Application Support/Avid/Audio/Plug-Ins/RadarVU.aaxplugin"
-if [ "$INCLUDE_STANDALONE" = 1 ]; then mkdir -p "$R/Applications"; ditto "$ART/Standalone/RadarVU.app" "$R/Applications/RadarVU.app"; fi
-find "$R" \( -name '._*' -o -name '.DS_Store' \) -delete
+echo "==> Manual and licence texts"
+DOCS="$OUT/work/docs"
+mkdir -p "$DOCS/Licenses" "$DOCS/Manual/images"
+python3 tools/collect_licenses.py "$BUILD" "$DOCS/Licenses/third-party" mac
+cp LICENSE BINARY_LICENSE.txt THIRD_PARTY_LICENSES.md CHANGELOG.md "$DOCS/Licenses/"
+python3 tools/build_user_manual.py
+cp output/pdf/RadarVU-User-Manual.pdf docs/USER_MANUAL.md "$DOCS/Manual/"
+cp docs/images/*.png "$DOCS/Manual/images/"
 
-echo "==> Zip and notarise"
-mkdir -p "$OUT/release"
-# --norsrc --noextattr --noacl: no AppleDouble (._*) entries in the archive
-ditto -c -k --norsrc --noextattr --noacl "$R" "$OUT/release/$ZIP"
-if unzip -l "$OUT/release/$ZIP" | grep -qE "__MACOSX|/\._|^\s*[0-9]+\s+\S+\s+\S+\s+\._"; then echo "AppleDouble entries in the zip" >&2; exit 1; fi
-xcrun notarytool submit "$OUT/release/$ZIP" --keychain-profile AC_NOTARY --wait
+echo "==> Component packages"
+# id | title | source | folder it is installed into
+COMPONENTS=(
+  "vst3|VST3|$ART/VST3/RadarVU.vst3|/Library/Audio/Plug-Ins/VST3"
+  "au|Audio Unit|$ART/AU/RadarVU.component|/Library/Audio/Plug-Ins/Components"
+  "clap|CLAP|$ART/CLAP/RadarVU.clap|/Library/Audio/Plug-Ins/CLAP"
+  "lv2|LV2|$ART/LV2/RadarVU.lv2|/Library/Audio/Plug-Ins/LV2"
+  "aax|AAX (Pro Tools)|$ART/AAX/RadarVU.aaxplugin|/Library/Application Support/Avid/Audio/Plug-Ins"
+  "docs|Manual and licences|$DOCS|/Library/Application Support"
+)
+if [ "$INCLUDE_STANDALONE" = 1 ]; then COMPONENTS+=("app|Standalone application|$ART/Standalone/RadarVU.app|/Applications"); fi
+DIST="$OUT/work/distribution.xml"
+{
+  echo '<?xml version="1.0" encoding="utf-8"?>'
+  echo '<installer-gui-script minSpecVersion="2">'
+  echo "  <title>RadarVU $VERSION</title>"
+  echo '  <license file="BINARY_LICENSE.txt"/>'
+  echo '  <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64"/>'
+  echo '  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>'
+  echo '  <volume-check><allowed-os-versions><os-version min="11.0"/></allowed-os-versions></volume-check>'
+  echo '  <choices-outline>'
+  for c in "${COMPONENTS[@]}"; do echo "    <line choice=\"${c%%|*}\"/>"; done
+  echo '  </choices-outline>'
+} > "$DIST"
+for c in "${COMPONENTS[@]}"; do
+  IFS='|' read -r id title src dest <<< "$c"
+  stage="$OUT/work/root-$id"; mkdir -p "$stage"
+  name=$(basename "$src"); [ "$id" = docs ] && name=RadarVU
+  ditto "$src" "$stage/$name"
+  find "$stage" \( -name '._*' -o -name '.DS_Store' \) -delete
+  # A bundle must be installed where the package says, not over a copy macOS finds elsewhere on the disk.
+  pkgbuild --analyze --root "$stage" "$OUT/work/$id.plist" > /dev/null
+  python3 - "$OUT/work/$id.plist" <<'PY'
+import plistlib, sys
+p = sys.argv[1]; items = plistlib.load(open(p, "rb"))
+for item in items: item["BundleIsRelocatable"] = False
+plistlib.dump(items, open(p, "wb"))
+PY
+  pkgbuild --root "$stage" --component-plist "$OUT/work/$id.plist" --identifier "com.opengrid.radarvu.$id" \
+    --version "$VERSION" --install-location "$dest" "$OUT/work/$id.pkg" > /dev/null
+  {
+    echo "  <choice id=\"$id\" title=\"$title\"><pkg-ref id=\"com.opengrid.radarvu.$id\"/></choice>"
+    echo "  <pkg-ref id=\"com.opengrid.radarvu.$id\" version=\"$VERSION\">$id.pkg</pkg-ref>"
+  } >> "$DIST"
+done
+echo '</installer-gui-script>' >> "$DIST"
+
+echo "==> Installer: build, sign, notarise, staple"
+mkdir -p "$OUT/work/resources" "$OUT/release"
+cp BINARY_LICENSE.txt "$OUT/work/resources/"
+productbuild --distribution "$DIST" --package-path "$OUT/work" --resources "$OUT/work/resources" "$OUT/work/unsigned.pkg"
+productsign --timestamp --sign "$INSTALLER_ID" "$OUT/work/unsigned.pkg" "$OUT/release/$PKG"
+xcrun notarytool submit "$OUT/release/$PKG" --keychain-profile AC_NOTARY --wait
+xcrun stapler staple "$OUT/release/$PKG"
+spctl --assess --type install -v "$OUT/release/$PKG"
+if pkgutil --payload-files "$OUT/release/$PKG" | grep -E '(^|/)\._|\.DS_Store'; then echo "AppleDouble files in the pkg" >&2; exit 1; fi
 
 echo "==> Manifest"
 python3 tools/write_manifest.py "$OUT/release" "$VERSION" 11.0
@@ -79,4 +129,5 @@ m["archives"][0]["installs"] = [i for i in m["archives"][0]["installs"] if i["fo
 json.dump(m, open(p, "w"), indent=2)
 PY
 fi
+(cd "$OUT/release" && shasum -a 256 "$PKG" > "$PKG.sha256")
 echo "done: $OUT/release"

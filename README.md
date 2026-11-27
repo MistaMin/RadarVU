@@ -12,6 +12,33 @@
 
 *(Rendered by the offscreen UI audit harness from the actual plugin editor — see [qa/](qa/).)*
 
+## Version 1.1.0
+
+- Mono tracks are metered in full. Before, a mono track read low and its spectrum sat an octave off.
+- Pro Tools can automate all eight parameters. Before, its automation list was empty.
+- True peak no longer reads up to 1 dB high after RESET on a signal that is already running.
+- macOS ships as an installer package, and there are now Windows and Linux builds.
+
+## Download
+
+| System | File | Formats |
+|---|---|---|
+| macOS 11 or later, Apple silicon and Intel | [RadarVU-1.1.0-macos.pkg](https://github.com/MistaMin/RadarVU/releases/download/v1.1.0/RadarVU-1.1.0-macos.pkg) | VST3, Audio Unit, CLAP, LV2, AAX |
+| Windows 10 or later, x64 | [RadarVU-1.1.0-windows-x64-setup.exe](https://github.com/MistaMin/RadarVU/releases/download/v1.1.0/RadarVU-1.1.0-windows-x64-setup.exe) | VST3, CLAP, LV2 |
+| Linux x86_64, glibc 2.35 or later | [RadarVU-1.1.0-linux-x86_64.tar.gz](https://github.com/MistaMin/RadarVU/releases/download/v1.1.0/RadarVU-1.1.0-linux-x86_64.tar.gz) | VST3, CLAP, LV2 |
+
+- **macOS:** the installer lets you choose the formats. It is signed with an Apple Developer ID and notarised by Apple, and the AAX plug-in is signed for Pro Tools.
+- **Windows:** the installer lets you choose the formats. It is not code-signed, so Windows may show a warning before it runs.
+- **Linux:** unpack the archive and copy the folders under `usr/lib` to `~/.vst3`, `~/.clap` and `~/.lv2`.
+
+Not included: a Standalone application (build it from the source), AAX for Windows, and builds for Windows on ARM or Linux on ARM. The Windows and Linux builds pass the automated plug-in validators but have not been tried in a DAW by hand.
+
+## User guide
+
+- [User manual](docs/USER_MANUAL.md)
+- [Changelog](CHANGELOG.md)
+- [Release notes](RELEASE_NOTES.md)
+
 ## The radar display
 
 The centre of the face is a radar scope. The sweep rotates once per **window** (10 s by default), filling the scope with a multicolour heat-map of the selected meter's history:
@@ -33,7 +60,7 @@ The right-hand panel reads **Momentary**, **Short-Term**, **Integrated**, **True
 - **Clickable header** to pick the meter type (VU…EBU, Loudness), the reference (−20/−18/−14 dBFS), the loudness target (presets or any value from −40 to −6 LUFS), true-peak ceiling (presets or any value from −6 to 0 dBTP) and sweep window (5/10/15/20/30 s), plus reset.
 - **Resolution and skin menus** beneath the readouts choose the radar density and one of six colour skins. Both settings are host parameters, automate, and save with the project. Changing resolution starts a fresh trail while retaining loudness statistics; changing skin retains the trail. Older projects use 720 points and Stock Dark.
 - **Layouts.** Mono and stereo. Surround and immersive layouts are not currently supported.
-- **Formats.** VST3, Audio Unit, CLAP, LV2, AAX and Standalone on macOS; VST3, LV2 and Standalone elsewhere. AAX needs the Avid AAX SDK to build and is released only after PACE signing.
+- **Formats.** VST3, Audio Unit, CLAP, LV2 and AAX on macOS; VST3, CLAP and LV2 on Windows and Linux. A Standalone application builds from the source on every system. AAX needs the Avid AAX SDK to build and is released only after PACE signing.
 
 ## Skins
 
@@ -64,7 +91,7 @@ These folders must sit next to this repository (the path is set in `CMakeLists.t
 
 | Folder | What | Needed for |
 |---|---|---|
-| `../audiogridder/JUCE` | JUCE 8 | every build |
+| `../audiogridder/JUCE` | JUCE 9 (the releases use 9.0.5) | every build |
 | `../instruments/GoodLookinDri` | [GoodLookin DRI](https://github.com/MistaMin/GoodLookinDri), built and tested with v0.2.1 | every build |
 | `../clap-juce-extensions` | optional; fetched from GitHub when absent | CLAP |
 | `../aax-sdk-2-8-1` | Avid AAX SDK (not distributed) | AAX |
@@ -73,7 +100,7 @@ Rust (`cargo`) is required. See [qa/PROJECT.md](qa/PROJECT.md) for the QA comman
 
 ## Quality
 
-The scope ledger is [qa/2026-10-29-radarvu/ledger.md](qa/2026-10-29-radarvu/ledger.md). The DSP crate's `cargo test` runs the EBU 3341/3342 calibration suite plus the detector calibration (VU, RMS, K-12, PPM, correlation), the meter ballistics suite (VU and PPM response, calibration, sample-rate and block-size invariance), and radar history timing and drawing coverage plus resolution changes, skin invariance, text contrast and non-finite input — 55 tests. The UI audit also checks mono and stereo buses.
+The scope ledger is [qa/2026-10-29-radarvu/ledger.md](qa/2026-10-29-radarvu/ledger.md). The DSP crate's `cargo test` runs the EBU 3341/3342 calibration suite plus the detector calibration (VU, RMS, K-12, PPM, correlation), the meter ballistics suite (VU and PPM response, calibration, sample-rate and block-size invariance), and radar history timing and drawing coverage plus resolution changes, skin invariance, text contrast non-finite input and the true peak after a reset — 56 tests. The UI audit also checks mono and stereo buses.
 
 With `RADARVU_BUILD_QA=ON`, the UI audit also accepts real stereo music:
 
@@ -85,4 +112,6 @@ The trailing arguments select the sweep window index (0–4), audio block size, 
 
 ## Licence
 
-RadarVU is released by OpenGrid. See [LICENSE](LICENSE). JUCE is used under its own terms for the official binaries.
+The source code is MIT licensed, copyright (c) 2026 Marcos Quirino Deida: see [LICENSE](LICENSE). The official installers and binaries, distributed by OpenGrid, are freeware under [BINARY_LICENSE.txt](BINARY_LICENSE.txt). The third-party components and their licences are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); JUCE is used under its own terms for the official binaries.
+
+VST is a trademark of Steinberg Media Technologies GmbH. AAX and Pro Tools are trademarks of Avid Technology, Inc. Other format names are used only to describe compatibility.
