@@ -20,17 +20,17 @@ def installs(formats):
     return [{"format": f, "path": f"{folder}/RadarVU.{ext.get(f, f)}"} for f, folder in formats]
 
 
-mac = [("app", "Applications"), ("vst3", "Library/Audio/Plug-Ins/VST3"), ("au", "Library/Audio/Plug-Ins/Components"),
+mac = [("vst3", "Library/Audio/Plug-Ins/VST3"), ("au", "Library/Audio/Plug-Ins/Components"),
        ("clap", "Library/Audio/Plug-Ins/CLAP"), ("lv2", "Library/Audio/Plug-Ins/LV2"),
        ("aax", "Library/Application Support/Avid/Audio/Plug-Ins")]
 manifest = {
     "schema": 2, "plugin": "RadarVU", "version": version,
     "released": datetime.date.today().isoformat(),
     "highlights": [
-        "Mono tracks are now metered in full (they read low and an octave off before)",
-        "Pro Tools: all eight parameters can be automated",
-        "True peak no longer reads up to 1 dB high after RESET on a running signal",
-        "macOS installer package; Windows and Linux builds (VST3, CLAP, LV2)"],
+        "Rewritten in Rust on OpenPluginSDK; projects and automation made with 1.x open unchanged",
+        "Lists for target, ceiling, resolution and skin inside the editor; type any target or ceiling",
+        "Screen reader support for every control",
+        "Mono tracks are metered in full, and Pro Tools can automate all eight parameters (since 1.1.0)"],
     "archives":
         archive(f"RadarVU-{version}-macos.pkg", os="macos", arch=["universal"], min_os=min_os,
                 build_class="modern" if tuple(int(x) for x in min_os.split(".")) >= (11, 0) else "legacy",

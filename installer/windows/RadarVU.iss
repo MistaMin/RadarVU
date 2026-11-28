@@ -1,5 +1,5 @@
 ; RadarVU installer for Windows x64 (Inno Setup 6). Built by .github/workflows/windows-linux.yml:
-;   iscc /DAppVersion=1.1.0 /DArt=<build>\RadarVU_artefacts\Release /DLicenses=<collected licence folder> /DRoot=<repository> /DOut=<output folder> installer\windows\RadarVU.iss
+;   iscc /DAppVersion=2.0.0 /DDist=<folder with RadarVU.vst3, RadarVU.clap and RadarVU.lv2> /DRoot=<repository> /DOut=<output folder> installer\windows\RadarVU.iss
 
 #ifndef AppVersion
   #error AppVersion is required
@@ -40,12 +40,12 @@ Name: "clap"; Description: "CLAP (Common Files\CLAP)"; Types: full custom
 Name: "lv2"; Description: "LV2 (Common Files\LV2)"; Types: full custom
 
 [Files]
-Source: "{#Art}\VST3\RadarVU.vst3\*"; DestDir: "{commoncf64}\VST3\RadarVU.vst3"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Art}\CLAP\RadarVU.clap"; DestDir: "{commoncf64}\CLAP"; Components: clap; Flags: ignoreversion
-Source: "{#Art}\LV2\RadarVU.lv2\*"; DestDir: "{commoncf64}\LV2\RadarVU.lv2"; Components: lv2; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Dist}\RadarVU.vst3\*"; DestDir: "{commoncf64}\VST3\RadarVU.vst3"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Dist}\RadarVU.clap"; DestDir: "{commoncf64}\CLAP"; Components: clap; Flags: ignoreversion
+Source: "{#Dist}\RadarVU.lv2\*"; DestDir: "{commoncf64}\LV2\RadarVU.lv2"; Components: lv2; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Root}\BINARY_LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\THIRD_PARTY_LICENSES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\docs\USER_MANUAL.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Licenses}\*"; DestDir: "{app}\third-party"; Flags: ignoreversion recursesubdirs
+Source: "{#Root}\Licenses\third-party\*"; DestDir: "{app}\third-party"; Flags: ignoreversion recursesubdirs

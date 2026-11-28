@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "tool": "openplugin-port 1.0.0-beta",
+  "source": {
+    "format": "clap",
+    "path": "/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/RadarVU_artefacts/Release/CLAP/RadarVU.clap",
+    "index": 0,
+    "count": 1,
+    "bundle_id": "com.opengrid.radarvu"
+  },
+  "plugin": {
+    "name": "RadarVU",
+    "vendor": "OpenGrid",
+    "version": "1.1.0",
+    "ids": {
+      "clap": {
+        "id": "com.opengrid.radarvu"
+      },
+      "vst3": null,
+      "au": null,
+      "aax": null
+    }
+  },
+  "states": [
+    {
+      "name": "default",
+      "kind": "default",
+      "location": null,
+      "blobs": [
+        {
+          "role": "clap-state",
+          "file": "radarvu.clap.blobs/000-default.clap-state.bin",
+          "bytes": 335,
+          "fnv1a64": "fa897df4f5224aeb"
+        }
+      ],
+      "params": [
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 3369811787,
+          "name": "Reference level",
+          "plain": 0.5,
+          "normalized": null
+        },
+        {
+          "id": 3414061457,
+          "name": "Target level",
+          "plain": 0.7647058963775635,
+          "normalized": null
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.8333333134651184,
+          "normalized": null
+        },
+        {
+          "id": 3507215344,
+          "name": "Sweep window",
+          "plain": 0.25,
+          "normalized": null
+        },
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 2694936748,
+          "name": "Radar resolution",
+          "plain": 0.6666666865348816,
+          "normalized": null
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 0.0,
+          "normalized": null
+        }
+      ],
+      "notes": []
+    },
+    {
+      "name": "set",
+      "kind": "set",
+      "location": null,
+      "blobs": [
+        {
+          "role": "clap-state",
+          "file": "radarvu.clap.blobs/001-set.clap-state.bin",
+          "bytes": 335,
+          "fnv1a64": "156cafcc3365b60e"
+        }
+      ],
+      "params": [
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 1.0,
+          "normalized": null
+        },
+        {
+          "id": 3369811787,
+          "name": "Reference level",
+          "plain": 0.5,
+          "normalized": null
+        },
+        {
+          "id": 3414061457,
+          "name": "Target level",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 3507215344,
+          "name": "Sweep window",
+          "plain": 1.0,
+          "normalized": null
+        },
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 2694936748,
+          "name": "Radar resolution",
+          "plain": 1.0,
+          "normalized": null
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 1.0,
+          "normalized": null
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "notes": [
+    "the bundle has no preset-discovery factory"
+  ]
+}

@@ -1,0 +1,3 @@
+OpenPlugin full tier on the working tree: PASSED (5 passed, 0 failed, 1 skipped, 52 s)
+pass: T-LINT, T-CLIPPY, T-TEST, T-SOAK, T-FUZZ
+skip: T-BENCH (needs bench/baseline.json)

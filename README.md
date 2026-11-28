@@ -31,7 +31,7 @@
 - **Windows:** the installer lets you choose the formats. It is not code-signed, so Windows may show a warning before it runs.
 - **Linux:** unpack the archive and copy the folders under `usr/lib` to `~/.vst3`, `~/.clap` and `~/.lv2`.
 
-Not included: a Standalone application (build it from the source), AAX for Windows, and builds for Windows on ARM or Linux on ARM. The Windows and Linux builds pass the automated plug-in validators but have not been tried in a DAW by hand.
+Not included: a Standalone application, AAX for Windows, and builds for Windows on ARM or Linux on ARM. The Windows and Linux builds pass the automated plug-in validators but have not been tried in a DAW by hand.
 
 ## User guide
 
@@ -60,7 +60,7 @@ The right-hand panel reads **Momentary**, **Short-Term**, **Integrated**, **True
 - **Clickable header** to pick the meter type (VU…EBU, Loudness), the reference (−20/−18/−14 dBFS), the loudness target (presets or any value from −40 to −6 LUFS), true-peak ceiling (presets or any value from −6 to 0 dBTP) and sweep window (5/10/15/20/30 s), plus reset.
 - **Resolution and skin menus** beneath the readouts choose the radar density and one of six colour skins. Both settings are host parameters, automate, and save with the project. Changing resolution starts a fresh trail while retaining loudness statistics; changing skin retains the trail. Older projects use 720 points and Stock Dark.
 - **Layouts.** Mono and stereo. Surround and immersive layouts are not currently supported.
-- **Formats.** VST3, Audio Unit, CLAP, LV2 and AAX on macOS; VST3, CLAP and LV2 on Windows and Linux. A Standalone application builds from the source on every system. AAX needs the Avid AAX SDK to build and is released only after PACE signing.
+- **Formats.** VST3, Audio Unit, CLAP, LV2 and AAX on macOS; VST3, CLAP and LV2 on Windows and Linux. AAX needs the Avid AAX SDK to build and is released only after PACE signing.
 
 ## Skins
 
@@ -76,42 +76,41 @@ All six skins cover Radar and Spectrum modes, including the controls and menus. 
 
 ## How it works
 
-The detector and the drawing list are Rust (`dsp/`), using GoodLookinDri's `Scene` drawing commands. JUCE hosts the plug-in and replays the drawing list; the audio thread only pushes samples. The C ABI is `plugin/radarvu.h`.
+RadarVU is written in Rust. The meter and the drawing are in `dsp/`: the BS.1770 loudness engine, the VU, RMS and PPM detectors, and the face, painted as [GoodLookin DRI](https://github.com/MistaMin/GoodLookinDri) drawing commands. The plug-in is in `plugin/`, on [OpenPluginSDK](https://github.com/MistaMin/OpenPluginSDK), which supplies every format and hosts the editor. The audio passes through untouched. The audio thread owns the meter and hands the editor a copy of what it shows about sixty times a second, without a lock; the editor never touches the meter. Versions up to 1.1.0 were built with JUCE; 2.0.0 keeps their plug-in and parameter IDs and their saved state, so their projects open in it.
 
 ## Build
 
 ```sh
 cd RadarVU
-cargo test --manifest-path dsp/Cargo.toml
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target RadarVU_VST3 -j 8
+. scripts/sdk_env.sh                              # finds OpenPluginSDK, or set OPENPLUGIN_SDK=<checkout>
+cargo test --release --manifest-path dsp/Cargo.toml
+cargo test --release --manifest-path plugin/Cargo.toml
+VST3_SDK=<vst3sdk> AU_SDK=<AudioUnitSDK> installer/build_macos.sh    # macOS: VST3, AU, CLAP, LV2, AAX
 ```
 
-These folders must sit next to this repository (the path is set in `CMakeLists.txt` and `dsp/Cargo.toml`):
+On Windows and Linux the SDK's `scripts/windows/build_plugin.ps1` and `scripts/build_plugin_linux.sh` build the CLAP, LV2 and VST3; `.github/workflows/windows-linux.yml` shows the exact calls.
 
-| Folder | What | Needed for |
+| Needed | What | For |
 |---|---|---|
-| `../audiogridder/JUCE` | JUCE 9 (the releases use 9.0.5) | every build |
-| `../instruments/GoodLookinDri` | [GoodLookin DRI](https://github.com/MistaMin/GoodLookinDri), built and tested with v0.2.1 | every build |
-| `../clap-juce-extensions` | optional; fetched from GitHub when absent | CLAP |
+| Rust 1.85 or later | `cargo` | every build |
+| [OpenPluginSDK](https://github.com/MistaMin/OpenPluginSDK) | a checkout next to this repository or in a `Dependencies` folder; it carries GoodLookin DRI. The commit the releases use is `SDK_REF` in the workflow | every build |
+| [VST3 SDK](https://github.com/steinbergmedia/vst3sdk) | `VST3_SDK` | VST3 |
+| AudioUnitSDK (Apple) | `AU_SDK` | Audio Unit |
 | `../aax-sdk-2-8-1` | Avid AAX SDK (not distributed) | AAX |
 
-Rust (`cargo`) is required. See [qa/PROJECT.md](qa/PROJECT.md) for the QA commands.
+See [qa/PROJECT.md](qa/PROJECT.md) for the QA commands.
 
 ## Quality
 
-The scope ledger is [qa/2026-10-29-radarvu/ledger.md](qa/2026-10-29-radarvu/ledger.md). The DSP crate's `cargo test` runs the EBU 3341/3342 calibration suite plus the detector calibration (VU, RMS, K-12, PPM, correlation), the meter ballistics suite (VU and PPM response, calibration, sample-rate and block-size invariance), and radar history timing and drawing coverage plus resolution changes, skin invariance, text contrast non-finite input and the true peak after a reset — 56 tests. The UI audit also checks mono and stereo buses.
+The engine's `cargo test` (60 tests) runs the EBU 3341/3342 calibration suite, the detector calibration (VU, RMS, K-12, PPM, correlation), the meter ballistics (VU and PPM response, sample-rate and block-size invariance), the radar's history timing and drawing, non-finite input and the true peak after a reset. The plug-in's `cargo test` runs OpenPluginSDK's conformance kit (every host sample rate and block size, hostile input, parameter fuzz, state round trips, no allocation on the audio thread) and the feature tests in `plugin/tests/features.rs`: bit-exact pass-through, mono and stereo, every control and every setting on screen, and the saved states of 1.1.0 in every format.
 
-With `RADARVU_BUILD_QA=ON`, the UI audit also accepts real stereo music:
-
-```bash
-build-qa/RadarVU_QA_artefacts/Release/RadarVU_QA /tmp/radarvu-music --music "/path/to/music.flac" 1 512 1100 frames
+```sh
+cargo run --release --manifest-path plugin/Cargo.toml --bin radarvu-preview -- out.ppm skin=3 mode=1   # the editor as an image, no window
+cargo run --release --manifest-path plugin/Cargo.toml --example frames                                 # time to draw one frame, per page
 ```
-
-The trailing arguments select the sweep window index (0–4), audio block size, editor width, and optional frame export. It checks exact audio pass-through, state restoration, editor recreation and drawing limits, and records paint timings. After frame export, pass a VST3 bundle path (or `-` for the direct processor), then optional resolution (0–3) and skin (0–5) indices. Hosted runs test loading, audio, state and editor recreation; the native editor requires a separate host capture for visual verification. The default UI audit exports every skin in both modes at 440, 1100 and 4000 pixels, along with contact sheets.
 
 ## Licence
 
-The source code is MIT licensed, copyright (c) 2026 Marcos Quirino Deida: see [LICENSE](LICENSE). The official installers and binaries, distributed by OpenGrid, are freeware under [BINARY_LICENSE.txt](BINARY_LICENSE.txt). The third-party components and their licences are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); JUCE is used under its own terms for the official binaries.
+The source code is MIT licensed, copyright (c) 2026 Marcos Quirino Deida: see [LICENSE](LICENSE). The official installers and binaries, distributed by OpenGrid, are freeware under [BINARY_LICENSE.txt](BINARY_LICENSE.txt). The third-party components and their licences are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 VST is a trademark of Steinberg Media Technologies GmbH. AAX and Pro Tools are trademarks of Avid Technology, Inc. Other format names are used only to describe compatibility.

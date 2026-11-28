@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds output/pdf/RadarVU-User-Manual.pdf from docs/USER_MANUAL.md and docs/images.
 
-The parameter reference is generated from plugin/PluginProcessor.cpp, so it cannot go stale.
+The parameter reference is generated from plugin/src/params.rs, so it cannot go stale.
 """
 import re
 from pathlib import Path
@@ -15,7 +15,7 @@ from reportlab.platypus.tableofcontents import TableOfContents
 from PIL import Image as PILImage
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = re.search(r'project\(RadarVU VERSION ([0-9.]+)\)', (ROOT / 'CMakeLists.txt').read_text()).group(1)
+VERSION = re.search(r'^version = "([0-9.]+)"', (ROOT / 'plugin/Cargo.toml').read_text(), re.M).group(1)
 DOC = ROOT / 'docs'
 OUT = ROOT / 'output/pdf/RadarVU-User-Manual.pdf'
 NAVY = colors.HexColor('#1d252b')
@@ -31,18 +31,17 @@ GROUPS = [
 
 
 def read_parameters():
-    """id -> (name, choices, default) read from the parameter declarations."""
-    text = (ROOT / 'plugin/PluginProcessor.cpp').read_text()
+    """id -> (name, choices, default) read from the parameter table."""
+    text = (ROOT / 'plugin/src/params.rs').read_text()
     params = {}
-    for pid, name, items, default in re.findall(r'AudioParameterChoice\("(\w+)",\s*"([^"]+)",\s*\{([^}]*)\},\s*(\d+)\)', text):
+    for pid, name, items, default in re.findall(r'choice\("(\w+)",\s*"([^"]+)",\s*&\[([^\]]*)\],\s*([0-9.]+)\)', text):
         names = re.findall(r'"([^"]*)"', items)
-        params[pid] = (name, ", ".join(names), names[int(default)])
-    # Free-value parameters: makeLevelParameter("id", "Name", minConstant, maxConstant, default, "unit").
-    header = (ROOT / 'plugin/PluginProcessor.h').read_text()
-    consts = {k: float(v) for k, v in re.findall(r'\b(\w+)\s*=\s*(-?[0-9.]+)f', header)}
+        params[pid] = (name, ", ".join(names), names[int(float(default))])
+    # Levels: level("id", "Name", min, max, default, steps, lufs_text | dbtp_text).
+    units = {"lufs_text": "LUFS", "dbtp_text": "dBTP"}
     for pid, name, lo, hi, default, unit in re.findall(
-            r'makeLevelParameter\("(\w+)",\s*"([^"]+)",\s*(\w+),\s*(\w+),\s*(-?[0-9.]+)f,\s*"([^"]+)"\)', text):
-        params[pid] = (name, f"{consts[lo]:g} to {consts[hi]:g} {unit}, in steps of 0.1", f"{float(default):g} {unit}")
+            r'level\("(\w+)",\s*"([^"]+)",\s*(-?[0-9.]+),\s*(-?[0-9.]+),\s*(-?[0-9.]+),\s*\d+,\s*(\w+)\)', text):
+        params[pid] = (name, f"{float(lo):g} to {float(hi):g} {units[unit]}, in steps of 0.1", f"{float(default):g} {units[unit]}")
     return params
 
 

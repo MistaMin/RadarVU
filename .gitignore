@@ -23,3 +23,6 @@ qa/**/*.ppm
 qa/**/*.rpp
 qa/**/*.pid
 qa/**/*.reapeaks
+/.cargo/
+/plugin/target/
+/dist-rust/

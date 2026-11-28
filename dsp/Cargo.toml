@@ -5,8 +5,9 @@ edition = "2021"
 license = "MIT"
 description = "BS.1770-5 loudness engine and polar radar display for RadarVU"
 
-[lib]
-crate-type = ["staticlib", "rlib"]
-
+# GoodLookin DRI comes from the OpenPluginSDK checkout (scripts/sdk_env.sh patches it in), so the
+# scenes this crate paints are the type the SDK's canvas rasterises.
 [dependencies]
-goodlookindri = { path = "../../instruments/GoodLookinDri", version = "0.2.1" } # built and tested with v0.2.1
+goodlookindri = "0.2.1"
+
+[workspace]

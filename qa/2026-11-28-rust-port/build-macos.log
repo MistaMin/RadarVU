@@ -1,0 +1,113 @@
+==> RadarVU 2.0.0 on OpenPluginSDK 247999b: tests
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.99s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.14s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+==> Build clap,lv2,vst3,au,aax (universal)
+== plugin RadarVU (radarvu) 2.0.0, formats: clap,lv2,vst3,au,aax, archs: arm64 x86_64
++ mkdir -p /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles
+== Rust libraries
++ cargo build --release --manifest-path /Volumes/Developer/OpenGrid/RadarVU/plugin/Cargo.toml -p radarvu --target aarch64-apple-darwin --lib
+   Compiling radarvu_dsp v0.1.0 (/Volumes/Developer/OpenGrid/RadarVU/dsp)
+   Compiling radarvu v2.0.0 (/Volumes/Developer/OpenGrid/RadarVU/plugin)
+    Finished `release` profile [optimized] target(s) in 4.58s
++ cargo build --release --manifest-path /Volumes/Developer/OpenGrid/RadarVU/plugin/Cargo.toml -p radarvu --target x86_64-apple-darwin --lib
+   Compiling radarvu_dsp v0.1.0 (/Volumes/Developer/OpenGrid/RadarVU/dsp)
+   Compiling radarvu v2.0.0 (/Volumes/Developer/OpenGrid/RadarVU/plugin)
+    Finished `release` profile [optimized] target(s) in 4.77s
++ mkdir -p /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/universal
++ lipo -create /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/target/aarch64-apple-darwin/release/libradarvu.dylib /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/target/x86_64-apple-darwin/release/libradarvu.dylib -output /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/universal/libradarvu.dylib
++ mkdir -p /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/universal
++ lipo -create /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/target/aarch64-apple-darwin/release/libradarvu.a /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/target/x86_64-apple-darwin/release/libradarvu.a -output /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/universal/libradarvu.a
++ cargo build --release --manifest-path /Volumes/Developer/OpenGrid/RadarVU/plugin/Cargo.toml -p radarvu --target aarch64-apple-darwin --bin radarvu-lv2-ttl
+   Compiling radarvu v2.0.0 (/Volumes/Developer/OpenGrid/RadarVU/plugin)
+    Finished `release` profile [optimized] target(s) in 3.50s
+== CLAP
++ rm -rf /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap
++ mkdir -p /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap/Contents/MacOS
++ cp /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/universal/libradarvu.dylib /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap/Contents/MacOS/RadarVU
++ install_name_tool -id @loader_path/RadarVU /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap/Contents/MacOS/RadarVU
+== LV2
++ rm -rf /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2
++ mkdir -p /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2
++ cp /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/universal/libradarvu.dylib /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib
++ install_name_tool -id @loader_path/RadarVU.dylib /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib
++ /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/target/aarch64-apple-darwin/release/radarvu-lv2-ttl /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2 RadarVU
+== native shells (cmake)
++ cmake -S /Volumes/Developer/OpenGrid/RadarVU/build/OpenPluginSDK-247999b/native -B /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_OSX_ARCHITECTURES=arm64\;x86_64 -DCMAKE_C_FLAGS=\ -ffile-prefix-map=\'/Users/marcosdeida\'=home\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU\'=deps\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/build/OpenPluginSDK-247999b\'=openplugin-sdk\ -ffile-prefix-map=\'/Users/marcosdeida/.cargo\'=cargo\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/plugin\'=workspace\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/plugin\'=plugin\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work\'=build\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk\'=vst3sdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/AudioUnitSDK\'=ausdk\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/../aax-sdk-2-8-1\'=aaxsdk -DCMAKE_CXX_FLAGS=\ -ffile-prefix-map=\'/Users/marcosdeida\'=home\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU\'=deps\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/build/OpenPluginSDK-247999b\'=openplugin-sdk\ -ffile-prefix-map=\'/Users/marcosdeida/.cargo\'=cargo\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/plugin\'=workspace\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/plugin\'=plugin\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work\'=build\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk\'=vst3sdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/AudioUnitSDK\'=ausdk\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/../aax-sdk-2-8-1\'=aaxsdk -DCMAKE_OBJCXX_FLAGS=\ -ffile-prefix-map=\'/Users/marcosdeida\'=home\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU\'=deps\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/build/OpenPluginSDK-247999b\'=openplugin-sdk\ -ffile-prefix-map=\'/Users/marcosdeida/.cargo\'=cargo\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/plugin\'=workspace\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/plugin\'=plugin\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work\'=build\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk\'=vst3sdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/AudioUnitSDK\'=ausdk\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/RadarVU/../aax-sdk-2-8-1\'=aaxsdk -DOP_RUST_LIB=/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/universal/libradarvu.a -DOP_VST3_SDK=/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk -DOP_AU_SDK=/Volumes/Developer\ 2/SDKs/AudioUnitSDK -DOP_AAX_SDK=/Volumes/Developer/OpenGrid/RadarVU/../aax-sdk-2-8-1 -DOP_ARA_SDK= -DOP_BUILD_VST3=ON -DOP_BUILD_AU=ON -DOP_BUILD_AAX=ON -DOP_PRODUCT=RadarVU -DOP_BUNDLE_ID=com.opengrid.radarvu -DOP_VERSION=2.0.0 -DOP_AU_VERSION=131072 -DOP_MANUFACTURER=OpenGrid -DOP_AU_SUBTYPE= -DOP_AU_MANUFACTURER= -DOP_AU_TYPE=auto -DOP_EDITOR=ON -DOP_TAIL=OFF -DOP_AAX_PAGES=ON
+-- Role proofs not built: no libexample_role_tags.a (cargo build --release --lib -p example-role-tags)
+-- Expression proof not built: no libexample_expression_synth.a (cargo build --release --lib -p example-expression-synth)
+-- Identity proofs not built: no libexample_pinned_*.a (cargo build --release --lib -p example-pinned-a -p example-pinned-b -p example-pinned-plain-a -p example-pinned-plain-b)
+-- [SMTG] Check C++ compiler
+-- [SMTG] Building with Xcode version: 16.0
+-- [SMTG] SMTG_AAX_SDK_PATH is not set. If you need it, please download the AAX SDK!
+-- Audio Unit type from the plugin: aufx
+-- Audio Unit codes pinned by the plugin: RdVU OpGr
+-- Configuring done (3.7s)
+-- Generating done (0.6s)
+-- Build files have been written to: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake
++ cmake --build /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake --config Release -j 10 --target OpenPluginVST3 OpenPluginAU OpenPluginAAX
+[ 11%] Built target pluginterfaces
+[ 35%] Built target base
+[ 58%] Built target sdk_common
+[ 94%] Built target sdk
+[ 94%] Linking CXX CFBundle shared module RadarVU.vst3/Contents/MacOS/RadarVU
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake/RadarVU.vst3: replacing existing signature
+[100%] Built target OpenPluginVST3
+[ 83%] Built target openplugin_au_sdk
+[ 83%] Linking CXX CFBundle shared module RadarVU.component/Contents/MacOS/RadarVU
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake/RadarVU.component: replacing existing signature
+[100%] Built target OpenPluginAU
+[  5%] Linking CXX executable OpenPluginAAXPages
+[ 89%] Built target openplugin_aax_sdk
+[ 89%] Built target OpenPluginAAXPages
+[ 89%] Linking CXX CFBundle shared module RadarVU.aaxplugin/Contents/MacOS/RadarVU
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake/RadarVU.aaxplugin: replacing existing signature
+[100%] Built target OpenPluginAAX
++ rm -rf /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3
++ cp -R /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake/RadarVU.vst3 /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3
++ rm -rf /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component
++ cp -R /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake/RadarVU.component /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component
++ rm -rf /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin
++ cp -R /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/work/cmake/RadarVU.aaxplugin /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin
+== signing: ad-hoc
++ codesign --force --deep --sign - /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap: replacing existing signature
++ codesign --force --deep --sign - /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib: replacing existing signature
++ codesign --force --deep --sign - /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3: replacing existing signature
++ codesign --force --deep --sign - /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component: replacing existing signature
++ codesign --force --deep --sign - /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin: replacing existing signature
+== checks
+codesign ok: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap
+codesign ok: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib
+codesign ok: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3
+codesign ok: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component
+codesign ok: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin
+install name: @loader_path/RadarVU.dylib
+no build path found in any binary
+architectures (x86_64 arm64): /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap/Contents/MacOS/RadarVU
+architectures (x86_64 arm64): /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib
+architectures (x86_64 arm64): /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3/Contents/MacOS/RadarVU
+architectures (x86_64 arm64): /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component/Contents/MacOS/RadarVU
+architectures (x86_64 arm64): /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin/Contents/MacOS/RadarVU
+== done: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3: replacing existing signature
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component: replacing existing signature
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap: replacing existing signature
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin: replacing existing signature
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.aaxplugin
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.component
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.lv2
+/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3
+done: /Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles

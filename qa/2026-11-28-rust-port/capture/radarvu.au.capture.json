@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "tool": "openplugin-port 1.0.0-beta",
+  "source": {
+    "format": "au",
+    "path": "/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/RadarVU_artefacts/Release/AU/RadarVU.component",
+    "index": 0,
+    "count": 1,
+    "bundle_id": "com.opengrid.radarvu"
+  },
+  "plugin": {
+    "name": "RadarVU",
+    "vendor": "OpenGrid",
+    "version": "1.1.0",
+    "ids": {
+      "clap": null,
+      "vst3": null,
+      "au": {
+        "component_type": "aufx",
+        "subtype": "RdVU",
+        "manufacturer": "OpGr",
+        "factory_function": "RadarVUAUFactory",
+        "version": 65792
+      },
+      "aax": null
+    }
+  },
+  "states": [
+    {
+      "name": "default",
+      "kind": "default",
+      "location": null,
+      "blobs": [
+        {
+          "role": "au-classinfo",
+          "file": "radarvu.au.blobs/000-default.au-classinfo.bin",
+          "bytes": 654,
+          "fnv1a64": "4be2ff1d54761794"
+        }
+      ],
+      "params": [
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 547453100,
+          "name": "Radar resolution",
+          "plain": 2.0,
+          "normalized": null
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.8333333134651184,
+          "normalized": null
+        },
+        {
+          "id": 1222328139,
+          "name": "Reference level",
+          "plain": 1.0,
+          "normalized": null
+        },
+        {
+          "id": 1266577809,
+          "name": "Target level",
+          "plain": 0.7647058963775635,
+          "normalized": null
+        },
+        {
+          "id": 1359731696,
+          "name": "Sweep window",
+          "plain": 1.0,
+          "normalized": null
+        }
+      ],
+      "notes": []
+    },
+    {
+      "name": "set",
+      "kind": "set",
+      "location": null,
+      "blobs": [
+        {
+          "role": "au-classinfo",
+          "file": "radarvu.au.blobs/001-set.au-classinfo.bin",
+          "bytes": 654,
+          "fnv1a64": "f813c932b5d69405"
+        }
+      ],
+      "params": [
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 3.0,
+          "normalized": null
+        },
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 9.0,
+          "normalized": null
+        },
+        {
+          "id": 547453100,
+          "name": "Radar resolution",
+          "plain": 3.0,
+          "normalized": null
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 1222328139,
+          "name": "Reference level",
+          "plain": 1.0,
+          "normalized": null
+        },
+        {
+          "id": 1266577809,
+          "name": "Target level",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 1359731696,
+          "name": "Sweep window",
+          "plain": 4.0,
+          "normalized": null
+        }
+      ],
+      "notes": []
+    },
+    {
+      "name": "Untitled",
+      "kind": "factory-preset",
+      "location": "factory-preset:0",
+      "blobs": [
+        {
+          "role": "au-classinfo",
+          "file": "radarvu.au.blobs/002-untitled.au-classinfo.bin",
+          "bytes": 646,
+          "fnv1a64": "f82c8b2fbf6dbdcd"
+        }
+      ],
+      "params": [
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 0.0,
+          "normalized": null
+        },
+        {
+          "id": 547453100,
+          "name": "Radar resolution",
+          "plain": 2.0,
+          "normalized": null
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.8333333134651184,
+          "normalized": null
+        },
+        {
+          "id": 1222328139,
+          "name": "Reference level",
+          "plain": 1.0,
+          "normalized": null
+        },
+        {
+          "id": 1266577809,
+          "name": "Target level",
+          "plain": 0.7647058963775635,
+          "normalized": null
+        },
+        {
+          "id": 1359731696,
+          "name": "Sweep window",
+          "plain": 1.0,
+          "normalized": null
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "notes": []
+}

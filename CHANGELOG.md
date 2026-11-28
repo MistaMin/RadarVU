@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0 (not released)
+
+- RadarVU is now written in Rust throughout, on OpenPluginSDK; it contains no JUCE code. The plug-in IDs, the parameter IDs and the saved state are those of 1.x, so projects, presets and automation made with 1.x open in 2.0.0. In CLAP a project saved with 2.0.0 also opens in 1.1.0.
+- The audio thread no longer shares a lock with the editor: it hands the editor a copy of the meter about sixty times a second.
+- Target, ceiling, resolution and skin open a list drawn inside the editor; "Custom value" opens a text field over the control. The lists take the arrow keys, Return and Escape.
+- A screen reader finds every control and can work it.
+- A right-click on a control opens the host's menu for its parameter, where the host has one.
+- The radar's colour fill is drawn without the fine radial seams it had.
+- The spectrum shows a soft fill under the curve.
+- The Matrix and Ivory Terminal skins use JetBrains Mono on every system. On Windows and Linux the other skins use Inter and Barlow Condensed.
+- The window resizes from 440 x 224 to 2200 x 1120 (the upper limit was 4000 x 2036).
+- VST3: the Bypass parameter has the SDK's ID, so bypass automation written with 1.x does not carry over. A choice automated exactly half-way between two values rounds up, where 1.x rounded to the even one.
+- No Standalone application.
+- Windows and Linux: built from the same code with the SDK's own VST3 shell, CLAP and LV2.
+
 ## 1.1.0 (2026-11-27)
 
 - Fixed mono tracks: a mono bus only had the first half of every host block metered, each sample doubled, so the second half was ignored and the frequencies read an octave low. It is now metered in full as one channel. Stereo is unchanged.

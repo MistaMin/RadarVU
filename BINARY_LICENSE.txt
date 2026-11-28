@@ -2,8 +2,8 @@ RadarVU Binary Freeware License
 Copyright (c) 2026 Marcos Quirino Deida
 
 Scope
-This license applies to the official compiled RadarVU plug-ins, standalone
-application, and installers distributed by OpenGrid.
+This license applies to the official compiled RadarVU plug-ins and
+installers distributed by OpenGrid.
 RadarVU source code is separately available under the MIT License.
 
 Permission to use
@@ -15,16 +15,17 @@ it does not place the complete binaries in the public domain or grant the
 MIT source license over third-party code incorporated into them.
 
 Third-party components
-The official binaries are built using the publisher's JUCE commercial
-license. End users do not need a JUCE developer license to install or use
-these binaries. The publisher's JUCE license is not transferred to anyone
-building or distributing their own versions from source.
-RadarVU's MIT-licensed source and the MIT-licensed GoodLookinDri drawing library
-retain their respective MIT permissions. See THIRD_PARTY_LICENSES.md, the
-included MIT license texts and the third-party license texts in the
-Licenses folder (installed with the binaries). These freeware terms do not restrict rights
-granted by those component licenses. External components retain their own
-licenses; no license to JUCE or the Avid AAX SDK is granted by this document.
+The AAX binary is built using Avid's AAX SDK and digitally signed using PACE
+Eden credentials under the OpenGrid Avid AAX Developer Agreement. End users do
+not need an Avid or PACE developer license to install or use these binaries.
+Avid signing credentials are not transferred to anyone building or distributing
+their own versions from source.
+RadarVU's MIT-licensed source, OpenPluginSDK and GoodLookin DRI retain their
+MIT permissions, and the other components their own licenses. See
+THIRD_PARTY_LICENSES.md and the license texts in the Licenses/third-party
+folder (installed with the binaries). These freeware terms do not restrict
+rights granted by those component licenses. No license to the Avid AAX SDK is
+granted by this document.
 
 Warranty
 THE BINARIES ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR

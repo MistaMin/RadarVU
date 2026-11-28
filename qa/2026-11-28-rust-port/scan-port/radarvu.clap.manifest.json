@@ -1,0 +1,409 @@
+{
+  "schema_version": 1,
+  "tool": "openplugin-port 1.0.0-beta",
+  "source": {
+    "format": "clap",
+    "path": "/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.clap",
+    "index": 0,
+    "count": 1,
+    "bundle_id": "com.opengrid.radarvu"
+  },
+  "plugin": {
+    "name": "RadarVU",
+    "vendor": "OpenGrid",
+    "version": "2.0.0",
+    "url": "https://github.com/MistaMin/RadarVU",
+    "email": "",
+    "description": "RadarVU",
+    "categories": [
+      "audio-effect",
+      "stereo"
+    ],
+    "is_instrument": false,
+    "ids": {
+      "clap": {
+        "id": "com.opengrid.radarvu"
+      },
+      "vst3": null,
+      "au": null,
+      "aax": null
+    },
+    "buses": [
+      {
+        "direction": "input",
+        "kind": "main",
+        "name": "Audio In",
+        "channels": 2,
+        "arrangement": "stereo",
+        "layout": "stereo"
+      },
+      {
+        "direction": "output",
+        "kind": "main",
+        "name": "Audio Out",
+        "channels": 2,
+        "arrangement": "stereo",
+        "layout": "stereo"
+      }
+    ],
+    "channel_layouts": [],
+    "latency_samples": 0,
+    "tail_samples": 0,
+    "tail_seconds": null,
+    "params": [
+      {
+        "id": 103787401,
+        "name": "Meter type",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0,
+        "default_normalized": 0.0,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "VU"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "K-12"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "DIN"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "BBC"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "Loudness"
+          }
+        ],
+        "step_texts": []
+      },
+      {
+        "id": 3369811787,
+        "name": "Reference level",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5,
+        "default_normalized": 0.5,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "-20 dBFS"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "-18 dBFS"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "-18 dBFS"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "-14 dBFS"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "-14 dBFS"
+          }
+        ],
+        "step_texts": []
+      },
+      {
+        "id": 3414061457,
+        "name": "Target level",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7647058963775635,
+        "default_normalized": 0.7647058963775635,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "-40.0 LUFS"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "-31.5 LUFS"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "-23.0 LUFS"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "-14.5 LUFS"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "-6.0 LUFS"
+          }
+        ],
+        "step_texts": []
+      },
+      {
+        "id": 660387005,
+        "name": "True-peak ceiling",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8333333134651184,
+        "default_normalized": 0.8333333134651184,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "-6.0 dBTP"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "-4.5 dBTP"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "-3.0 dBTP"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "-1.5 dBTP"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "0.0 dBTP"
+          }
+        ],
+        "step_texts": []
+      },
+      {
+        "id": 3507215344,
+        "name": "Sweep window",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25,
+        "default_normalized": 0.25,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "5 s"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "10 s"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "15 s"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "20 s"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "30 s"
+          }
+        ],
+        "step_texts": []
+      },
+      {
+        "id": 3357091,
+        "name": "Display mode",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0,
+        "default_normalized": 0.0,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "Radar"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "Radar"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "Spectrum"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "Spectrum"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "Spectrum"
+          }
+        ],
+        "step_texts": []
+      },
+      {
+        "id": 2694936748,
+        "name": "Radar resolution",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6666666865348816,
+        "default_normalized": 0.6666666865348816,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "180 points"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "360 points"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "720 points"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "720 points"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "1440 points"
+          }
+        ],
+        "step_texts": []
+      },
+      {
+        "id": 3532157,
+        "name": "Colour skin",
+        "short_name": null,
+        "group": null,
+        "units": "",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0,
+        "default_normalized": 0.0,
+        "step_count": 0,
+        "flags": [
+          "automatable"
+        ],
+        "flags_raw": 32,
+        "samples": [
+          {
+            "normalized": 0.0,
+            "plain": 0.0,
+            "text": "Stock Dark"
+          },
+          {
+            "normalized": 0.25,
+            "plain": 0.25,
+            "text": "Retro Console"
+          },
+          {
+            "normalized": 0.5,
+            "plain": 0.5,
+            "text": "Matrix"
+          },
+          {
+            "normalized": 0.75,
+            "plain": 0.75,
+            "text": "Modern Console"
+          },
+          {
+            "normalized": 1.0,
+            "plain": 1.0,
+            "text": "Studio Amber"
+          }
+        ],
+        "step_texts": []
+      }
+    ],
+    "warnings": []
+  }
+}

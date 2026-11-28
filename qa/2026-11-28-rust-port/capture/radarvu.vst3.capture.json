@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "tool": "openplugin-port 1.0.0-beta",
+  "source": {
+    "format": "vst3",
+    "path": "/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/RadarVU_artefacts/Release/VST3/RadarVU.vst3",
+    "index": 0,
+    "count": 1,
+    "bundle_id": "com.opengrid.radarvu"
+  },
+  "plugin": {
+    "name": "RadarVU",
+    "vendor": "OpenGrid",
+    "version": "1.1.0",
+    "ids": {
+      "clap": null,
+      "vst3": {
+        "class_id": "ABCDEF019182FAEB4F70477252645655",
+        "controller_class_id": "ABCDEF011234ABCD4F70477252645655",
+        "category": "Audio Module Class",
+        "sub_categories": "Fx|Analyzer",
+        "class_flags": 0,
+        "sdk_version": "VST 3.8.0",
+        "single_component": false,
+        "module_info": false,
+        "module_info_class": null
+      },
+      "au": null,
+      "aax": null
+    }
+  },
+  "states": [
+    {
+      "name": "default",
+      "kind": "default",
+      "location": null,
+      "blobs": [
+        {
+          "role": "vst3-component",
+          "file": "radarvu.vst3.blobs/000-default.vst3-component.bin",
+          "bytes": 395,
+          "fnv1a64": "fcd491743618b0ed"
+        }
+      ],
+      "params": [
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1222328139,
+          "name": "Reference level",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 1266577809,
+          "name": "Target level",
+          "plain": 0.7647058963775635,
+          "normalized": 0.7647058963775635
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.8333333134651184,
+          "normalized": 0.8333333134651184
+        },
+        {
+          "id": 1359731696,
+          "name": "Sweep window",
+          "plain": 0.25,
+          "normalized": 0.25
+        },
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 547453100,
+          "name": "Radar resolution",
+          "plain": 0.6666666865348816,
+          "normalized": 0.6666666865348816
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1652125811,
+          "name": "Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        }
+      ],
+      "notes": []
+    },
+    {
+      "name": "set",
+      "kind": "set",
+      "location": null,
+      "blobs": [
+        {
+          "role": "vst3-component",
+          "file": "radarvu.vst3.blobs/001-set.vst3-component.bin",
+          "bytes": 395,
+          "fnv1a64": "32ba6547f4ffb724"
+        }
+      ],
+      "params": [
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 1222328139,
+          "name": "Reference level",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 1266577809,
+          "name": "Target level",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1359731696,
+          "name": "Sweep window",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 547453100,
+          "name": "Radar resolution",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 1652125811,
+          "name": "Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "notes": [
+    "program list \"Factory Presets\": 1 programs but no program-change parameter and no program data"
+  ]
+}

@@ -1,37 +1,48 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Builds and tests RadarVU for macOS (universal arm64 + x86_64): VST3, AU, CLAP, LV2, AAX and the Standalone
-# app, and stamps the build class (modern, macOS 11.0) into each bundle. Nothing is signed here.
-# installer/build_pkg.sh then signs the bundles and builds the notarised installer package.
+# Builds and tests RadarVU for macOS (universal arm64 + x86_64) with OpenPluginSDK's build script:
+# VST3, AU, CLAP, LV2 and AAX, and stamps the build class (modern, macOS 11.0) into each bundle. The
+# bundles are signed ad hoc here; installer/build_pkg.sh signs them with the Developer ID (the AAX
+# with PACE too) and builds the notarised installer package.
+#   VST3_SDK, AU_SDK   checkouts of the VST3 SDK and Apple's AudioUnitSDK (required)
+#   AAX_SDK            Avid's AAX SDK (default ../aax-sdk-2-8-1; without it AAX is left out)
+#   OPENPLUGIN_SDK     the OpenPluginSDK checkout (default: found by scripts/sdk_env.sh)
 set -euo pipefail
 export COPYFILE_DISABLE=1
 cd "$(dirname "$0")/.."
 ROOT=$PWD
-VERSION=$(sed -n 's/^project(RadarVU VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
-BUILD=${BUILD:-build/release-macos}
-ART="$ROOT/$BUILD/RadarVU_artefacts/Release"
 export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
+. scripts/sdk_env.sh
+VERSION=$(sed -n 's/^version = "\([0-9.]*\)".*/\1/p' plugin/Cargo.toml | head -1)
+BUILD=${BUILD:-build/release-macos}
+OUT="$ROOT/$BUILD/bundles"
+AAX_SDK=${AAX_SDK:-"$ROOT/../aax-sdk-2-8-1"}
+: "${VST3_SDK:?set VST3_SDK to a VST3 SDK checkout}" "${AU_SDK:?set AU_SDK to an AudioUnitSDK checkout}"
+FORMATS=clap,lv2,vst3,au
+[ -f "$AAX_SDK/Interfaces/AAX.h" ] && FORMATS=$FORMATS,aax
 
-echo "==> RadarVU $VERSION: configure and build (universal)"
-cmake -S . -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DRADARVU_UNIVERSAL=ON -DRADARVU_BUILD_QA=ON
-cmake --build "$BUILD" --config Release
+echo "==> RadarVU $VERSION on OpenPluginSDK $(git -C "$SDK_DIR" rev-parse --short HEAD 2>/dev/null || echo '?'): tests"
+cargo test --release --manifest-path dsp/Cargo.toml 2>&1 | grep -E "^test result|FAILED|panicked" || true
+cargo test --release --manifest-path plugin/Cargo.toml 2>&1 | grep -E "^test result|FAILED|panicked" || true
+cargo test --release --manifest-path dsp/Cargo.toml > /dev/null 2>&1 || { echo "engine tests failed" >&2; exit 1; }
+cargo test --release --manifest-path plugin/Cargo.toml > /dev/null 2>&1 || { echo "plugin tests failed" >&2; exit 1; }
 
-echo "==> Tests"
-CARGO_TARGET_DIR="$ROOT/$BUILD/dsp-test" cargo test --release --manifest-path dsp/Cargo.toml --offline --lib
-QA="$BUILD/RadarVU_QA_artefacts/Release/RadarVU_QA"
-SCRATCH=$(mktemp -d)
-"$QA" "$SCRATCH/ui" > "$SCRATCH/ui.log" 2>&1 || { tail -20 "$SCRATCH/ui.log"; echo "UI audit failed" >&2; exit 1; }
-grep -E "state round trip:|visual sweep:|toggles:" "$SCRATCH/ui.log"
+echo "==> Build $FORMATS (universal)"
+rm -rf "$OUT"
+"$SDK_DIR/scripts/build_plugin.sh" --manifest-path plugin/Cargo.toml --name RadarVU \
+  --bundle-id com.opengrid.radarvu --manufacturer OpenGrid --version "$VERSION" \
+  --ttl-bin radarvu-lv2-ttl --editor --aax-pages --formats "$FORMATS" \
+  --archs universal --deployment-target 11.0 \
+  --vst3-sdk "$VST3_SDK" --au-sdk "$AU_SDK" --aax-sdk "$AAX_SDK" \
+  --out "$OUT" --work-dir "$ROOT/$BUILD/work"
 
-for f in VST3/RadarVU.vst3 AU/RadarVU.component CLAP/RadarVU.clap LV2/RadarVU.lv2 Standalone/RadarVU.app; do
-  [ -e "$ART/$f" ] || { echo "missing $f" >&2; exit 1; }
-done
-AAX=0; [ -d "$ART/AAX/RadarVU.aaxplugin" ] && AAX=1
-
-# Mark the build class and minimum system in each bundle's Info.plist (before signing: editing it later
-# breaks the signature).
+# Mark the build class and minimum system in each bundle's Info.plist, then seal the bundle again
+# (ad hoc): the mark changes a sealed file.
 STAMP=${STAMP_TOOL:-"$ROOT/tools/stamp_build_class.sh"}
-for b in "$ART/VST3/RadarVU.vst3" "$ART/AU/RadarVU.component" "$ART/CLAP/RadarVU.clap" "$ART/Standalone/RadarVU.app"; do
+for b in "$OUT"/RadarVU.vst3 "$OUT"/RadarVU.component "$OUT"/RadarVU.clap "$OUT"/RadarVU.aaxplugin; do
+  [ -d "$b" ] || continue
   "$STAMP" "$b" modern 11.0
+  codesign --force --deep --sign - "$b"
 done
-if [ "$AAX" = 1 ]; then "$STAMP" "$ART/AAX/RadarVU.aaxplugin" modern 11.0; fi
+ls -d "$OUT"/RadarVU.*
+echo "done: $OUT"

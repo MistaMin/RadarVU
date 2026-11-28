@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "tool": "openplugin-port 1.0.0-beta",
+  "source": {
+    "format": "vst3",
+    "path": "/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/bundles/RadarVU.vst3",
+    "index": 0,
+    "count": 1,
+    "bundle_id": "com.opengrid.radarvu.vst3"
+  },
+  "plugin": {
+    "name": "RadarVU",
+    "vendor": "OpenGrid",
+    "version": "2.0.0",
+    "ids": {
+      "clap": null,
+      "vst3": {
+        "class_id": "ABCDEF019182FAEB4F70477252645655",
+        "controller_class_id": "ABCDEF011234ABCD4F70477252645655",
+        "category": "Audio Module Class",
+        "sub_categories": "Fx|Tools",
+        "class_flags": 1,
+        "sdk_version": "VST 3.8.1",
+        "single_component": false,
+        "module_info": false,
+        "module_info_class": null
+      },
+      "au": null,
+      "aax": null
+    }
+  },
+  "states": [
+    {
+      "name": "default",
+      "kind": "default",
+      "location": null,
+      "blobs": [
+        {
+          "role": "vst3-component",
+          "file": "radarvu.vst3.blobs/000-default.vst3-component.bin",
+          "bytes": 572,
+          "fnv1a64": "43dc3cb019356741"
+        },
+        {
+          "role": "vst3-controller",
+          "file": "radarvu.vst3.blobs/000-default.vst3-controller.bin",
+          "bytes": 84,
+          "fnv1a64": "a4406a3b45aecf75"
+        }
+      ],
+      "params": [
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1222328139,
+          "name": "Reference level",
+          "plain": 1.0,
+          "normalized": 0.5
+        },
+        {
+          "id": 1266577809,
+          "name": "Target level",
+          "plain": 0.7647058963775635,
+          "normalized": 0.7647058963775635
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.8333333134651184,
+          "normalized": 0.8333333134651184
+        },
+        {
+          "id": 1359731696,
+          "name": "Sweep window",
+          "plain": 1.0,
+          "normalized": 0.25
+        },
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 547453100,
+          "name": "Radar resolution",
+          "plain": 2.0,
+          "normalized": 0.6666666865348816
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1113149523,
+          "name": "Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        }
+      ],
+      "notes": []
+    },
+    {
+      "name": "loaded",
+      "kind": "loaded",
+      "location": null,
+      "blobs": [
+        {
+          "role": "vst3-component",
+          "file": "radarvu.vst3.blobs/001-loaded.vst3-component.bin",
+          "bytes": 572,
+          "fnv1a64": "e16298b783a02319"
+        },
+        {
+          "role": "vst3-controller",
+          "file": "radarvu.vst3.blobs/001-loaded.vst3-controller.bin",
+          "bytes": 84,
+          "fnv1a64": "c26c81620c6845ec"
+        }
+      ],
+      "params": [
+        {
+          "id": 103787401,
+          "name": "Meter type",
+          "plain": 9.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 1222328139,
+          "name": "Reference level",
+          "plain": 1.0,
+          "normalized": 0.5
+        },
+        {
+          "id": 1266577809,
+          "name": "Target level",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 660387005,
+          "name": "True-peak ceiling",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1359731696,
+          "name": "Sweep window",
+          "plain": 4.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 3357091,
+          "name": "Display mode",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 547453100,
+          "name": "Radar resolution",
+          "plain": 3.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 3532157,
+          "name": "Colour skin",
+          "plain": 5.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 1113149523,
+          "name": "Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        }
+      ],
+      "notes": [
+        "IComponent::setState returned 0",
+        "IEditController::setComponentState returned 0"
+      ]
+    }
+  ],
+  "notes": [
+    "the controller has no IUnitInfo: no program lists"
+  ]
+}

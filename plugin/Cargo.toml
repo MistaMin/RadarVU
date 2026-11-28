@@ -1,0 +1,38 @@
+[package]
+name = "radarvu"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.85"
+description = "RadarVU: a BS.1770-5 loudness meter with a radar display, on OpenPluginSDK."
+publish = false
+
+[lib]
+name = "radarvu"
+# cdylib for CLAP and LV2, staticlib for the native VST3, AU and AAX shells, rlib for tests and tools.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+# OpenPluginSDK is located at build time: scripts/sdk_env.sh writes the untracked
+# .cargo/config.toml that patches these dependencies to a local checkout.
+[dependencies]
+radarvu_dsp = { path = "../dsp" }
+openplugin = "1.0.0-beta"
+
+[dev-dependencies]
+openplugin = { version = "1.0.0-beta", features = ["testing"] }
+
+[[bin]]
+name = "radarvu-lv2-ttl"
+path = "src/bin/lv2_ttl.rs"
+
+[[bin]]
+name = "radarvu-preview"
+path = "src/bin/preview.rs"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+debug = false
+
+[workspace]

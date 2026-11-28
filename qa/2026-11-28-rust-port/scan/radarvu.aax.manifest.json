@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "tool": "openplugin-port 1.0.0-beta",
+  "source": {
+    "format": "aax",
+    "path": "/Volumes/Developer/OpenGrid/RadarVU/build/release-macos/RadarVU_artefacts/Release/AAX/RadarVU.aaxplugin",
+    "index": 0,
+    "count": 1,
+    "bundle_id": "com.opengrid.radarvu"
+  },
+  "plugin": {
+    "name": "RadarVU",
+    "vendor": "",
+    "version": "1.1.0",
+    "url": "",
+    "email": "",
+    "description": "",
+    "categories": [],
+    "is_instrument": false,
+    "ids": {
+      "clap": null,
+      "vst3": null,
+      "au": null,
+      "aax": {
+        "manufacturer": "OpGr",
+        "product": "RdVU",
+        "plugin_ids": [
+          "jcbb",
+          "jccc"
+        ],
+        "found_in": "page-table"
+      }
+    },
+    "buses": [],
+    "channel_layouts": [],
+    "latency_samples": null,
+    "tail_samples": null,
+    "tail_seconds": null,
+    "params": [],
+    "warnings": [
+      "the page table names 8 parameter ids: meter, reference, target, ceiling, window, mode, resolution, skin",
+      "AAX is not hosted: no parameter ranges, buses or latency"
+    ]
+  }
+}
