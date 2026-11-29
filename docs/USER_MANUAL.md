@@ -20,7 +20,7 @@ RadarVU comes as VST3, CLAP and LV2 on macOS, Windows and Linux, plus Audio Unit
 - **Windows** (10 or later, x64): run `RadarVU-<version>-windows-x64-setup.exe` and choose the formats.
 - **Linux** (x86_64, glibc 2.35 or later): unpack `RadarVU-<version>-linux-x86_64.tar.gz` and copy the folders under `usr/lib` to `~/.vst3`, `~/.clap` and `~/.lv2`, or to `/usr/lib`.
 
-In Pro Tools, the eight parameters appear in the Plug-In Automation dialog from version 1.1.0 on.
+In Pro Tools, the eight parameters appear in the Plug-In Automation dialog from version 2.0.0 on.
 
 > AAX and Pro Tools are trademarks of Avid Technology, Inc.
 

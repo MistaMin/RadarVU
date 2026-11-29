@@ -2,7 +2,7 @@
 
 ## 2.0.0 (not released)
 
-- RadarVU is now written in Rust throughout, on OpenPluginSDK; it contains no JUCE code. The plug-in IDs, the parameter IDs and the saved state are those of 1.x, so projects, presets and automation made with 1.x open in 2.0.0. In CLAP a project saved with 2.0.0 also opens in 1.1.0.
+- RadarVU is now written in Rust throughout, on OpenPluginSDK; it contains no JUCE code. The plug-in IDs, the parameter IDs and the saved state are those of 1.x, so projects, presets and automation made with 1.x open in 2.0.0.
 - The audio thread no longer shares a lock with the editor: it hands the editor a copy of the meter about sixty times a second.
 - Target, ceiling, resolution and skin open a list drawn inside the editor; "Custom value" opens a text field over the control. The lists take the arrow keys, Return and Escape.
 - A screen reader finds every control and can work it.
@@ -15,7 +15,7 @@
 - No Standalone application.
 - Windows and Linux: built from the same code with the SDK's own VST3 shell, CLAP and LV2.
 
-## 1.1.0 (2026-11-27)
+## 1.1.0 (not released; these changes ship in 2.0.0)
 
 - Fixed mono tracks: a mono bus only had the first half of every host block metered, each sample doubled, so the second half was ignored and the frequencies read an octave low. It is now metered in full as one channel. Stereo is unchanged.
 - The meter is shared between the audio thread and the editor under one lock, so a parameter change during playback cannot tear the radar history.

@@ -30,7 +30,7 @@ manifest = {
         "Rewritten in Rust on OpenPluginSDK; projects and automation made with 1.x open unchanged",
         "Lists for target, ceiling, resolution and skin inside the editor; type any target or ceiling",
         "Screen reader support for every control",
-        "Mono tracks are metered in full, and Pro Tools can automate all eight parameters (since 1.1.0)"],
+        "Mono tracks are metered in full, and Pro Tools can automate all eight parameters"],
     "archives":
         archive(f"RadarVU-{version}-macos.pkg", os="macos", arch=["universal"], min_os=min_os,
                 build_class="modern" if tuple(int(x) for x in min_os.split(".")) >= (11, 0) else "legacy",
