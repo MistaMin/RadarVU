@@ -1,0 +1,170 @@
+== plugin RadarVU (radarvu) 2.0.0 by OpenGrid, formats: clap,lv2,vst3, x64 Windows
+== Rust library
++ cargo build --release --manifest-path D:\a\RadarVU\RadarVU\RadarVU\plugin\Cargo.toml -p radarvu --bin radarvu-lv2-ttl
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling autocfg v1.5.1
+   Compiling num-traits v0.2.19
+   Compiling version_check v0.9.5
+   Compiling zerocopy v0.8.66
+   Compiling ahash v0.8.15
+   Compiling serde v1.0.229
+   Compiling syn v3.0.10
+   Compiling cfg-if v1.0.5
+   Compiling once_cell v1.21.4
+   Compiling allocator-api2 v0.2.22
+   Compiling num-integer v0.1.47
+   Compiling goodlookindri v0.2.1 (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\goodlookindri)
+   Compiling zmij v1.0.23
+   Compiling ttf-parser v0.20.0
+   Compiling serde_derive v1.0.229
+   Compiling hashbrown v0.14.5
+   Compiling fontdue v0.8.0
+   Compiling strength_reduce v0.2.4
+   Compiling serde_json v1.0.154
+   Compiling transpose v0.2.3
+   Compiling openplugin-core v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-core)
+   Compiling goodlookindri-shell v0.2.1 (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\goodlookindri\shell)
+   Compiling primal-check v0.3.4
+   Compiling num-complex v0.4.6
+   Compiling itoa v1.0.19
+   Compiling log v0.4.35
+   Compiling memchr v2.8.3
+   Compiling openplugin-dri v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-dri)
+   Compiling openplugin-host v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-host)
+   Compiling rustfft v6.4.1
+   Compiling openplugin-targets v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-targets)
+   Compiling radarvu_dsp v0.1.0 (D:\a\RadarVU\RadarVU\RadarVU\dsp)
+   Compiling openplugin-dsp v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-dsp)
+   Compiling openplugin v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin)
+   Compiling radarvu v2.0.0 (D:\a\RadarVU\RadarVU\RadarVU\plugin)
+    Finished `release` profile [optimized] target(s) in 55.34s
++ cargo rustc --release --manifest-path D:\a\RadarVU\RadarVU\RadarVU\plugin\Cargo.toml -p radarvu --lib -- -C link-arg=/PDBALTPATH:%_PDB% -C link-arg=D:\a\RadarVU\RadarVU\build-win\version\clap.res
+   Compiling radarvu v2.0.0 (D:\a\RadarVU\RadarVU\RadarVU\plugin)
+    Finished `release` profile [optimized] target(s) in 1.27s
+== CLAP
++ replace D:\a\RadarVU\RadarVU\dist\RadarVU.clap with D:\a\RadarVU\RadarVU\build-win\target\release\radarvu.dll
+== LV2
++ make D:\a\RadarVU\RadarVU\dist\RadarVU.lv2 with D:\a\RadarVU\RadarVU\build-win\target\release\radarvu.dll as RadarVU.dll
++ D:\a\RadarVU\RadarVU\build-win\target\release\radarvu-lv2-ttl.exe D:\a\RadarVU\RadarVU\dist\RadarVU.lv2 RadarVU
+== VST3 and AAX shells
++ cmake -S D:\a\RadarVU\RadarVU\OpenPluginSDK\native -B D:\a\RadarVU\RadarVU\build-win\native -A x64 -UOP_RUST_NATIVE_LIBS -DOP_RUST_LIB=D:\a\RadarVU\RadarVU\build-win\target\release\radarvu.lib -DOP_PRODUCT=RadarVU -DOP_BUNDLE_ID=com.opengrid.radarvu -DOP_VERSION=2.0.0 -DOP_MANUFACTURER=OpenGrid -DOP_BUILD_VST3=ON -DOP_BUILD_AAX=OFF -DOP_EDITOR=ON -DOP_TAIL=OFF -DOP_AAX_PAGES=OFF -DOP_TRIM_PATHS=C:/Users/runneradmin;D:/a/RadarVU/RadarVU/build-win;D:/a/RadarVU/RadarVU/OpenPluginSDK;D:/a/RadarVU/RadarVU/RadarVU;D:/a/RadarVU/RadarVU/RadarVU/plugin;D:/a/RadarVU/RadarVU/vst3sdk -DOP_VST3_SDK=D:\a\RadarVU\RadarVU\vst3sdk
+-- Building for: Visual Studio 17 2022
+-- Selecting Windows SDK version 10.0.26100.0 to target Windows 10.0.20348.
+-- The C compiler identification is MSVC 19.44.35230.0
+-- The CXX compiler identification is MSVC 19.44.35230.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Role proofs not built: no example_role_tags.lib (cargo build --release --lib -p example-role-tags)
+-- Expression proof not built: no example_expression_synth.lib (cargo build --release --lib -p example-expression-synth)
+-- Identity proofs not built: no example_pinned_*.lib (cargo build --release --lib -p example-pinned-a -p example-pinned-b -p example-pinned-plain-a -p example-pinned-plain-b)
+-- [SMTG] SMTG_AAX_SDK_PATH is not set. If you need it, please download the AAX SDK!
+-- Could NOT find LIBJACK (missing: LIBJACK_LIBRARIES LIBJACK_INCLUDE_DIR) 
+-- Performing Test SMTG_USE_STDATOMIC_H
+-- Performing Test SMTG_USE_STDATOMIC_H - Failed
+-- Configuring done (13.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: D:/a/RadarVU/RadarVU/build-win/native
++ cmake --build D:\a\RadarVU\RadarVU\build-win\native --config Release -j 4 --target OpenPluginVST3
+MSBuild version 17.14.60+43b635718 for .NET Framework
+
+  1>Checking Build System
+  Building Custom Rule D:/a/RadarVU/RadarVU/vst3sdk/CMakeLists.txt
+  baseiids.cpp
+  fbuffer.cpp
+  fdebug.cpp
+  fdynlib.cpp
+  Building Custom Rule D:/a/RadarVU/RadarVU/vst3sdk/CMakeLists.txt
+  conststringtable.cpp
+  coreiids.cpp
+  funknown.cpp
+  ustring.cpp
+  fobject.cpp
+  fstreamer.cpp
+  fstring.cpp
+  timer.cpp
+  updatehandler.cpp
+  fcondition.cpp
+  flock.cpp
+  pluginterfaces.vcxproj -> D:\a\RadarVU\RadarVU\build-win\native\lib\Release\pluginterfaces.lib
+  base.vcxproj -> D:\a\RadarVU\RadarVU\build-win\native\lib\Release\base.lib
+  Building Custom Rule D:/a/RadarVU/RadarVU/vst3sdk/CMakeLists.txt
+  commoniids.cpp
+  commonstringconvert.cpp
+  openurl.cpp
+  systemclipboard_linux.cpp
+  systemclipboard_win32.cpp
+  threadchecker_linux.cpp
+  threadchecker_win32.cpp
+  readfile.cpp
+  vstpresetfile.cpp
+  sdk_common.vcxproj -> D:\a\RadarVU\RadarVU\build-win\native\lib\Release\sdk_common.lib
+  Building Custom Rule D:/a/RadarVU/RadarVU/vst3sdk/CMakeLists.txt
+  pluginview.cpp
+  pluginfactory.cpp
+  moduleinit.cpp
+  dataexchange.cpp
+  stringconvert.cpp
+  systemtime.cpp
+  testing.cpp
+  vst2persistence.cpp
+  vstaudioeffect.cpp
+  vstbus.cpp
+  vstcomponent.cpp
+  vstcomponentbase.cpp
+  vsteditcontroller.cpp
+  vstinitiids.cpp
+  vstnoteexpressiontypes.cpp
+  vstparameters.cpp
+  vstrepresentation.cpp
+  sdk.vcxproj -> D:\a\RadarVU\RadarVU\build-win\native\lib\Release\sdk.lib
+  Building Custom Rule D:/a/RadarVU/RadarVU/OpenPluginSDK/native/CMakeLists.txt
+  OpenPluginVST3Win.cpp
+  dllmain.cpp
+  editor_pixels.cpp
+  Generating Code...
+     Creating library D:/a/RadarVU/RadarVU/build-win/native/implib/OpenPluginVST3/RadarVU.lib and object D:/a/RadarVU/RadarVU/build-win/native/implib/OpenPluginVST3/RadarVU.exp
+  OpenPluginVST3.vcxproj -> D:\a\RadarVU\RadarVU\build-win\native\RadarVU.vst3\Contents\x86_64-win\RadarVU.vst3
+== VST3
++ replace D:\a\RadarVU\RadarVU\dist\RadarVU.vst3 with D:\a\RadarVU\RadarVU\build-win\native\RadarVU.vst3
+== checks
+-- D:\a\RadarVU\RadarVU\dist\RadarVU.clap
+x64 DLL, 2147840 bytes
+checking 1 binaries for Visual C++ runtime imports
+ok  D:\a\RadarVU\RadarVU\dist\RadarVU.clap : bcryptprimitives.dll UIAutomationCore.DLL OLEAUT32.dll USER32.dll GDI32.dll KERNEL32.dll SHELL32.dll COMDLG32.dll COMCTL32.dll ntdll.dll api-ms-win-core-synch-l1-2-0.dll
+all 1 binaries are free of the Visual C++ runtime
+imports bcryptprimitives.dll UIAutomationCore.DLL OLEAUT32.dll USER32.dll GDI32.dll KERNEL32.dll SHELL32.dll COMDLG32.dll COMCTL32.dll ntdll.dll api-ms-win-core-synch-l1-2-0.dll
+exports clap_entry
+version resource: 'RadarVU' 2.0.0 by 'OpenGrid' (RadarVU (CLAP, LV2); file version 2.0.0)
+-- D:\a\RadarVU\RadarVU\dist\RadarVU.lv2\RadarVU.dll
+x64 DLL, 2147840 bytes
+checking 1 binaries for Visual C++ runtime imports
+ok  D:\a\RadarVU\RadarVU\dist\RadarVU.lv2\RadarVU.dll : bcryptprimitives.dll UIAutomationCore.DLL OLEAUT32.dll USER32.dll GDI32.dll KERNEL32.dll SHELL32.dll COMDLG32.dll COMCTL32.dll ntdll.dll api-ms-win-core-synch-l1-2-0.dll
+all 1 binaries are free of the Visual C++ runtime
+imports bcryptprimitives.dll UIAutomationCore.DLL OLEAUT32.dll USER32.dll GDI32.dll KERNEL32.dll SHELL32.dll COMDLG32.dll COMCTL32.dll ntdll.dll api-ms-win-core-synch-l1-2-0.dll
+exports lv2_descriptor lv2ui_descriptor
+version resource: 'RadarVU' 2.0.0 by 'OpenGrid' (RadarVU (CLAP, LV2); file version 2.0.0)
+-- D:\a\RadarVU\RadarVU\dist\RadarVU.vst3\Contents\x86_64-win\RadarVU.vst3
+x64 DLL, 2204160 bytes
+checking 1 binaries for Visual C++ runtime imports
+ok  D:\a\RadarVU\RadarVU\dist\RadarVU.vst3\Contents\x86_64-win\RadarVU.vst3 : USER32.dll bcryptprimitives.dll GDI32.dll KERNEL32.dll ntdll.dll api-ms-win-core-synch-l1-2-0.dll SHELL32.dll COMDLG32.dll COMCTL32.dll OLEAUT32.dll UIAutomationCore.DLL ole32.dll
+all 1 binaries are free of the Visual C++ runtime
+imports USER32.dll bcryptprimitives.dll GDI32.dll KERNEL32.dll ntdll.dll api-ms-win-core-synch-l1-2-0.dll SHELL32.dll COMDLG32.dll COMCTL32.dll OLEAUT32.dll UIAutomationCore.DLL ole32.dll
+exports GetPluginFactory InitDll ExitDll
+version resource: 'RadarVU' 2.0.0 by 'OpenGrid' (RadarVU (VST3); file version 2.0.0)
+lv2 file: manifest.ttl
+lv2 file: RadarVU.ttl
+== done
+D:\a\RadarVU\RadarVU\dist\RadarVU.clap
+D:\a\RadarVU\RadarVU\dist\RadarVU.lv2\RadarVU.dll
+D:\a\RadarVU\RadarVU\dist\RadarVU.vst3\Contents\x86_64-win\RadarVU.vst3

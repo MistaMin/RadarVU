@@ -1,0 +1,96 @@
+# Signing check on the files unpacked from RadarVU-2.0.0-macos.pkg
+Package "RadarVU-2.0.0-macos.pkg":
+   Status: signed by a developer certificate issued by Apple for distribution
+   Notarization: trusted by the Apple notary service
+   Signed with a trusted timestamp on: 2026-11-29 00:37:19 +0000
+   Certificate Chain:
+    1. Developer ID Installer: Marcos Deida (ZQYU67JUBH)
+       Expires: 2027-02-01 22:12:15 +0000
+       SHA256 Fingerprint:
+Processing: /Volumes/Developer/OpenGrid/RadarVU/dist/release-2.0.0/macos/release/RadarVU-2.0.0-macos.pkg
+The validate action worked!
+dist/release-2.0.0/macos/release/RadarVU-2.0.0-macos.pkg: accepted
+source=Notarized Developer ID
+== dist/release-2.0.0/macos/work/shipped/vst3/RadarVU.vst3
+dist/release-2.0.0/macos/work/shipped/vst3/RadarVU.vst3: valid on disk
+dist/release-2.0.0/macos/work/shipped/vst3/RadarVU.vst3: satisfies its Designated Requirement
+CodeDirectory v=20500 size=17637 flags=0x10000(runtime) hashes=544+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Timestamp=29. Nov 2026 at 01:36:59
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.0 modern 11.0 
+== dist/release-2.0.0/macos/work/shipped/au/RadarVU.component
+dist/release-2.0.0/macos/work/shipped/au/RadarVU.component: valid on disk
+dist/release-2.0.0/macos/work/shipped/au/RadarVU.component: satisfies its Designated Requirement
+CodeDirectory v=20500 size=17251 flags=0x10000(runtime) hashes=532+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Timestamp=29. Nov 2026 at 01:37:00
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.0 modern 11.0 
+== dist/release-2.0.0/macos/work/shipped/clap/RadarVU.clap
+dist/release-2.0.0/macos/work/shipped/clap/RadarVU.clap: valid on disk
+dist/release-2.0.0/macos/work/shipped/clap/RadarVU.clap: satisfies its Designated Requirement
+CodeDirectory v=20500 size=16896 flags=0x10000(runtime) hashes=521+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Timestamp=29. Nov 2026 at 01:37:00
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.0 modern 11.0 
+== dist/release-2.0.0/macos/work/shipped/aax/RadarVU.aaxplugin
+dist/release-2.0.0/macos/work/shipped/aax/RadarVU.aaxplugin: valid on disk
+dist/release-2.0.0/macos/work/shipped/aax/RadarVU.aaxplugin: satisfies its Designated Requirement
+CodeDirectory v=20400 size=17756 flags=0x0(none) hashes=548+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Timestamp=29. Nov 2026 at 01:37:07
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.0 modern 11.0 
+== dist/release-2.0.0/macos/work/shipped/lv2/RadarVU.lv2/RadarVU.dylib
+dist/release-2.0.0/macos/work/shipped/lv2/RadarVU.lv2/RadarVU.dylib: valid on disk
+dist/release-2.0.0/macos/work/shipped/lv2/RadarVU.lv2/RadarVU.dylib: satisfies its Designated Requirement
+CodeDirectory v=20500 size=16851 flags=0x10000(runtime) hashes=521+2 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Timestamp=29. Nov 2026 at 01:37:01
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+
+== PACE (wraptool verify)
+The digital signature was verified:
+  Signature version:      kBinarySigVersion1
+  Signer name:            Mista Min
+  Signer GUID:            89DFC074-ED5E-7197-7FE4-E95E3107D50C
+  Signer PublisherId:     0x116f0e65
+  Product name:           RadarVU
+  Product GUID:           5A34F6B0-D60F-11F1-9F2A-00505692C25A
+  Product AuthId:         0xfe72242e
+  Platform:               mac
+  Signing system name:    Darwin
+  Signing system release: 24.6.0
+  Signing system version: Darwin Kernel Version 24.6.0: Fri Feb 27 19:31:41 PST 2026; root:xnu-11417.140.69.709.8~1/RELEASE_ARM64_T6000
+  Signing tool:           WrapInstaller v6.0.2, 7088da2c
+  Date signed GMT:        2026-11-29T00:37:06
+  Date Signed local:      2026-11-29T01:37:06
+
+The caller specified a flat file, not a package. Only packages can be wrapped.
+
+The binary was signed, but not wrapped.
+
+Verify operation completed.
+== AppleDouble entries
+       0
+== relocatable
+   6 relocatable="false"
+== choices
+<choice id="vst3" title="VST3"
+<choice id="au" title="Audio Unit"
+<choice id="clap" title="CLAP"
+<choice id="lv2" title="LV2"
+<choice id="aax" title="AAX (Pro Tools)"
+<choice id="docs" title="Manual and licences"

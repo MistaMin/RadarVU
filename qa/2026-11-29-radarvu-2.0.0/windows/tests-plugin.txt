@@ -1,0 +1,154 @@
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded log v0.4.35
+  Downloaded quote v1.0.47
+  Downloaded cfg-if v1.0.5
+  Downloaded primal-check v0.3.4
+  Downloaded transpose v0.2.3
+  Downloaded version_check v0.9.5
+  Downloaded zmij v1.0.23
+  Downloaded num-complex v0.4.6
+  Downloaded num-integer v0.1.47
+  Downloaded strength_reduce v0.2.4
+  Downloaded autocfg v1.5.1
+  Downloaded itoa v1.0.19
+  Downloaded once_cell v1.21.4
+  Downloaded unicode-ident v1.0.27
+  Downloaded allocator-api2 v0.2.22
+  Downloaded serde_derive v1.0.229
+  Downloaded num-traits v0.2.19
+  Downloaded proc-macro2 v1.0.107
+  Downloaded ahash v0.8.15
+  Downloaded serde v1.0.229
+  Downloaded memchr v2.8.3
+  Downloaded serde_core v1.0.229
+  Downloaded fontdue v0.8.0
+  Downloaded serde_json v1.0.154
+  Downloaded hashbrown v0.14.5
+  Downloaded ttf-parser v0.20.0
+  Downloaded syn v3.0.10
+  Downloaded zerocopy v0.8.66
+  Downloaded rustfft v6.4.1
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.229
+   Compiling autocfg v1.5.1
+   Compiling version_check v0.9.5
+   Compiling num-traits v0.2.19
+   Compiling serde v1.0.229
+   Compiling syn v3.0.10
+   Compiling zerocopy v0.8.66
+   Compiling ahash v0.8.15
+   Compiling cfg-if v1.0.5
+   Compiling once_cell v1.21.4
+   Compiling allocator-api2 v0.2.22
+   Compiling num-integer v0.1.47
+   Compiling ttf-parser v0.20.0
+   Compiling zmij v1.0.23
+   Compiling goodlookindri v0.2.1 (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\goodlookindri)
+   Compiling serde_derive v1.0.229
+   Compiling hashbrown v0.14.5
+   Compiling serde_json v1.0.154
+   Compiling strength_reduce v0.2.4
+   Compiling fontdue v0.8.0
+   Compiling transpose v0.2.3
+   Compiling goodlookindri-shell v0.2.1 (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\goodlookindri\shell)
+   Compiling openplugin-core v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-core)
+   Compiling primal-check v0.3.4
+   Compiling num-complex v0.4.6
+   Compiling openplugin-testing v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-testing)
+   Compiling memchr v2.8.3
+   Compiling log v0.4.35
+   Compiling itoa v1.0.19
+   Compiling openplugin-dri v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-dri)
+   Compiling openplugin-host v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-host)
+   Compiling rustfft v6.4.1
+   Compiling openplugin-targets v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-targets)
+   Compiling radarvu_dsp v0.1.0 (D:\a\RadarVU\RadarVU\RadarVU\dsp)
+   Compiling openplugin-dsp v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin-dsp)
+   Compiling openplugin v1.0.0-beta (D:\a\RadarVU\RadarVU\OpenPluginSDK\crates\openplugin)
+   Compiling radarvu v2.0.0 (D:\a\RadarVU\RadarVU\RadarVU\plugin)
+    Finished `release` profile [optimized] target(s) in 1m 54s
+     Running unittests src\lib.rs (plugin\target\release\build\radarvu/83e224905f934e76\out\radarvu-83e224905f934e76.exe)
+
+running 9 tests
+test params::tests::host_values_are_those_of_1_1_0 ... ok
+test params::tests::level_text_reads_what_it_prints_and_a_typographic_minus ... ok
+test params::tests::ids_are_those_of_1_1_0 ... ok
+test state::tests::a_document_of_1_0_0_opens_with_its_list_values_and_the_later_defaults ... ok
+test state::tests::own_state_round_trips_byte_for_byte ... ok
+test state::tests::the_document_is_the_one_1_1_0_wrote ... ok
+test state::tests::states_of_1_1_0_load ... ok
+test editor::tests::the_drawn_symbols_take_their_place_in_the_line ... ok
+test editor::tests::every_character_on_screen_has_a_glyph ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+
+     Running unittests src\bin\lv2_ttl.rs (plugin\target\release\build\radarvu/3b84f050162ed460\out\radarvu_lv2_ttl-3b84f050162ed460.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\preview.rs (plugin\target\release\build\radarvu/c8f818eecd0791f6\out\radarvu_preview-c8f818eecd0791f6.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\conformance.rs (plugin\target\release\build\radarvu/3b905f153e1147b7\out\conformance-3b905f153e1147b7.exe)
+
+running 1 test
+test radarvu_conforms ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests\features.rs (plugin\target\release\build\radarvu/a9caec6b729af496\out\features-a9caec6b729af496.exe)
+
+running 18 tests
+test a_right_click_on_a_chip_asks_the_host_menu_for_its_parameter ... ok
+test a_screen_reader_finds_every_control_and_can_work_it ... ok
+test a_refused_state_changes_nothing ... ok
+test a_list_closes_on_a_click_outside_escape_and_a_resize_and_takes_the_arrow_keys ... ok
+test a_typed_level_is_set_and_text_that_is_no_number_is_refused ... ok
+test defaults_are_those_of_1_x ... ok
+test every_chip_reaches_its_own_parameter ... ok
+test every_setting_survives_save_and_load ... ok
+test a_setting_changed_while_no_audio_runs_still_reaches_the_screen ... ok
+test fill_and_fft_outlive_the_editor_window ... ok
+test non_finite_input_passes_on_and_never_reaches_the_readings ... ok
+test readings_do_not_depend_on_the_host_block_size ... ok
+test reset_from_the_editor_clears_the_measurement_at_the_next_block ... ok
+test sessions_of_1_1_0_open_in_every_format ... ok
+test the_audio_passes_bit_for_bit_and_a_mono_bus_reads_3_db_under_the_same_signal_in_stereo ... ok
+test every_parameter_and_both_switches_change_the_picture ... ok
+test every_skin_and_page_paints_at_the_smallest_the_design_and_the_largest_size ... ok
+test audio_runs_against_settings_changes_and_paints ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.30s
+
+     Running tests\host_behaviour.rs (plugin\target\release\build\radarvu/bfef6571ecd395f1\out\host_behaviour-bfef6571ecd395f1.exe)
+
+running 4 tests
+test process_before_prepare_is_defined ... ok
+test every_frame_count_up_to_the_buffer_length_works ... ok
+test a_block_larger_than_announced_is_metered_in_full ... ok
+test a_rate_change_without_a_reset_keeps_working ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\soak.rs (plugin\target\release\build\radarvu/3c709db80f1005da\out\soak-3c709db80f1005da.exe)
+
+running 2 tests
+test fuzz_strict ... ignored
+test soak_many_seeds ... ignored
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests radarvu
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

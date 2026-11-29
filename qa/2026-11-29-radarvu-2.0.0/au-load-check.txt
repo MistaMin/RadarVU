@@ -1,0 +1,12 @@
+match 0: version 2.0.0
+  instantiate status 0
+  initialize status 0
+  loaded image: /Volumes/Developer/tmp/claude-501/-Volumes-Developer-OpenGrid-RadarVU/56c1d910-0ce2-4c78-b24c-879dd44a7ccc/scratchpad/au/auload
+  loaded image: /Users/marcosdeida/Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU
+match 1: version 1.0.1
+  instantiate status 0
+  initialize status 0
+  loaded image: /Volumes/Developer/tmp/claude-501/-Volumes-Developer-OpenGrid-RadarVU/56c1d910-0ce2-4c78-b24c-879dd44a7ccc/scratchpad/au/auload
+  loaded image: /Users/marcosdeida/Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU
+  loaded image: /Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU
+matches: 2
