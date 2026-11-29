@@ -1,6 +1,6 @@
 # RadarVU — project profile
 
-RadarVU 2.0.0 is Rust on OpenPluginSDK (branch `rust-port`). Versions up to 1.1.0 were JUCE; their profile is in the history of this file.
+RadarVU 2.0.0 is Rust on OpenPluginSDK. Versions up to 1.1.0 were JUCE; their profile is in the history of this file.
 
 | Path | What |
 |---|---|
