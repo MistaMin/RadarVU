@@ -10,22 +10,23 @@
 |---|---|
 | ![Radar display](docs/images/radarvu-radar.png) | ![Spectrum display](docs/images/radarvu-spectrum.png) |
 
-*(Rendered by the offscreen UI audit harness from the actual plugin editor — see [qa/](qa/).)*
+*(Rendered from the plug-in's own editor by `radarvu-preview`, without a host window.)*
 
-## Version 1.1.0
+## Version 2.0.0
 
+- RadarVU is now written in Rust throughout, on OpenPluginSDK. Projects, presets and automation made with 1.x open unchanged, except VST3 bypass automation.
 - Mono tracks are metered in full. Before, a mono track read low and its spectrum sat an octave off.
-- Pro Tools can automate all eight parameters. Before, its automation list was empty.
 - True peak no longer reads up to 1 dB high after RESET on a signal that is already running.
+- The target, ceiling, resolution and skin lists are drawn inside the editor and take the keyboard, and a screen reader can reach every control.
 - macOS ships as an installer package, and there are now Windows and Linux builds.
 
 ## Download
 
 | System | File | Formats |
 |---|---|---|
-| macOS 11 or later, Apple silicon and Intel | [RadarVU-1.1.0-macos.pkg](https://github.com/MistaMin/RadarVU/releases/download/v1.1.0/RadarVU-1.1.0-macos.pkg) | VST3, Audio Unit, CLAP, LV2, AAX |
-| Windows 10 or later, x64 | [RadarVU-1.1.0-windows-x64-setup.exe](https://github.com/MistaMin/RadarVU/releases/download/v1.1.0/RadarVU-1.1.0-windows-x64-setup.exe) | VST3, CLAP, LV2 |
-| Linux x86_64, glibc 2.35 or later | [RadarVU-1.1.0-linux-x86_64.tar.gz](https://github.com/MistaMin/RadarVU/releases/download/v1.1.0/RadarVU-1.1.0-linux-x86_64.tar.gz) | VST3, CLAP, LV2 |
+| macOS 11 or later, Apple silicon and Intel | [RadarVU-2.0.0-macos.pkg](https://github.com/MistaMin/RadarVU/releases/download/v2.0.0/RadarVU-2.0.0-macos.pkg) | VST3, Audio Unit, CLAP, LV2, AAX |
+| Windows 10 or later, x64 | [RadarVU-2.0.0-windows-x64-setup.exe](https://github.com/MistaMin/RadarVU/releases/download/v2.0.0/RadarVU-2.0.0-windows-x64-setup.exe) | VST3, CLAP, LV2 |
+| Linux x86_64, glibc 2.35 or later | [RadarVU-2.0.0-linux-x86_64.tar.gz](https://github.com/MistaMin/RadarVU/releases/download/v2.0.0/RadarVU-2.0.0-linux-x86_64.tar.gz) | VST3, CLAP, LV2 |
 
 - **macOS:** the installer lets you choose the formats. It is signed with an Apple Developer ID and notarised by Apple, and the AAX plug-in is signed for Pro Tools.
 - **Windows:** the installer lets you choose the formats. It is not code-signed, so Windows may show a warning before it runs.
@@ -76,7 +77,7 @@ All six skins cover Radar and Spectrum modes, including the controls and menus. 
 
 ## How it works
 
-RadarVU is written in Rust. The meter and the drawing are in `dsp/`: the BS.1770 loudness engine, the VU, RMS and PPM detectors, and the face, painted as [GoodLookin DRI](https://github.com/MistaMin/GoodLookinDri) drawing commands. The plug-in is in `plugin/`, on [OpenPluginSDK](https://github.com/MistaMin/OpenPluginSDK), which supplies every format and hosts the editor. The audio passes through untouched. The audio thread owns the meter and hands the editor a copy of what it shows about sixty times a second, without a lock; the editor never touches the meter. Versions up to 1.1.0 were built with JUCE; 2.0.0 keeps their plug-in and parameter IDs and their saved state, so their projects open in it.
+RadarVU is written in Rust. The meter and the drawing are in `dsp/`: the BS.1770 loudness engine, the VU, RMS and PPM detectors, and the face, painted as [GoodLookin DRI](https://github.com/MistaMin/GoodLookinDri) drawing commands. The plug-in is in `plugin/`, on [OpenPluginSDK](https://github.com/MistaMin/OpenPluginSDK), which supplies every format and hosts the editor. The audio passes through untouched. The audio thread owns the meter and hands the editor a copy of what it shows about sixty times a second, without a lock; the editor never touches the meter. Versions 1.x were built with JUCE; 2.0.0 keeps their plug-in and parameter IDs and their saved state, so their projects open in it.
 
 ## Build
 
@@ -102,7 +103,7 @@ See [qa/PROJECT.md](qa/PROJECT.md) for the QA commands.
 
 ## Quality
 
-The engine's `cargo test` (60 tests) runs the EBU 3341/3342 calibration suite, the detector calibration (VU, RMS, K-12, PPM, correlation), the meter ballistics (VU and PPM response, sample-rate and block-size invariance), the radar's history timing and drawing, non-finite input and the true peak after a reset. The plug-in's `cargo test` runs OpenPluginSDK's conformance kit (every host sample rate and block size, hostile input, parameter fuzz, state round trips, no allocation on the audio thread) and the feature tests in `plugin/tests/features.rs`: bit-exact pass-through, mono and stereo, every control and every setting on screen, and the saved states of 1.1.0 in every format.
+The engine's `cargo test` (60 tests) runs the EBU 3341/3342 calibration suite, the detector calibration (VU, RMS, K-12, PPM, correlation), the meter ballistics (VU and PPM response, sample-rate and block-size invariance), the radar's history timing and drawing, non-finite input and the true peak after a reset. The plug-in's `cargo test` runs OpenPluginSDK's conformance kit (every host sample rate and block size, hostile input, parameter fuzz, state round trips, no allocation on the audio thread) and the feature tests in `plugin/tests/features.rs`: bit-exact pass-through, mono and stereo, every control and every setting on screen, and the saved states of 1.x in every format.
 
 ```sh
 cargo run --release --manifest-path plugin/Cargo.toml --bin radarvu-preview -- out.ppm skin=3 mode=1   # the editor as an image, no window

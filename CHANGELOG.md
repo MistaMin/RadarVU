@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (not released)
+## 2.0.0 (2026-11-29)
 
 - RadarVU is now written in Rust throughout, on OpenPluginSDK; it contains no JUCE code. The plug-in IDs, the parameter IDs and the saved state are those of 1.x, so projects, presets and automation made with 1.x open in 2.0.0.
 - The audio thread no longer shares a lock with the editor: it hands the editor a copy of the meter about sixty times a second.
