@@ -8,6 +8,8 @@
 //! This engine is the verified implementation shared with ArcVu; the EBU 3341/3342 calibration
 //! tests live at the bottom and must not be weakened.
 
+use std::cell::Cell;
+
 pub const FLOOR: f32 = -200.0;
 const RING: usize = 30_008;
 const BINS: usize = 10_000; // 0.01 LU steps from -70 to +30 LUFS
@@ -67,39 +69,56 @@ const TP_FIR: [[f64; 4]; 12] = [
 ];
 
 /// Counts and energies of block loudness values in 0.01 LU bins, for the gated statistics.
-struct Histogram { count: Vec<u32>, energy: Vec<f64> }
+struct Histogram {
+    count: Vec<u32>,
+    energy: Vec<f64>,
+    /// Populated bins sit in `lo..hi`; empty when `lo >= hi`.
+    lo: usize,
+    hi: usize,
+}
 
 impl Histogram {
-    fn new() -> Self { Self { count: vec![0; BINS], energy: vec![0.0; BINS] } }
-    fn clear(&mut self) { self.count.iter_mut().for_each(|c| *c = 0); self.energy.iter_mut().for_each(|e| *e = 0.0); }
+    fn new() -> Self { Self { count: vec![0; BINS], energy: vec![0.0; BINS], lo: BINS, hi: 0 } }
+    fn clear(&mut self) {
+        if self.lo < self.hi {
+            self.count[self.lo..self.hi].fill(0);
+            self.energy[self.lo..self.hi].fill(0.0);
+        }
+        self.lo = BINS;
+        self.hi = 0;
+    }
     fn add(&mut self, loudness: f64, z: f64) {
         if loudness <= ABS_GATE { return; }
         let i = (((loudness - ABS_GATE) / BIN_LU) as usize).min(BINS - 1);
         self.count[i] += 1;
         self.energy[i] += z;
+        self.lo = self.lo.min(i);
+        self.hi = self.hi.max(i + 1);
     }
     /// First bin above the threshold that sits `rel` LU below the absolute-gated mean, or None when empty.
     fn relative_start(&self, rel: f64) -> Option<usize> {
-        let (n, e) = self.count.iter().zip(&self.energy).fold((0u64, 0.0f64), |a, (c, e)| (a.0 + *c as u64, a.1 + e));
+        let (n, e) = (self.lo..self.hi).fold((0u64, 0.0f64), |a, i| (a.0 + self.count[i] as u64, a.1 + self.energy[i]));
         if n == 0 { return None; }
         let threshold = OFFSET + 10.0 * (e / n as f64).log10() + rel;
         Some((((threshold - ABS_GATE) / BIN_LU).floor() + 1.0).clamp(0.0, BINS as f64) as usize)
     }
     fn integrated(&self) -> Option<f64> {
         let start = self.relative_start(-10.0)?;
-        let (n, e) = (start..BINS).fold((0u64, 0.0f64), |a, i| (a.0 + self.count[i] as u64, a.1 + self.energy[i]));
+        let (n, e) = (start.max(self.lo)..self.hi).fold((0u64, 0.0f64), |a, i| (a.0 + self.count[i] as u64, a.1 + self.energy[i]));
         if n == 0 { return None; }
         Some(OFFSET + 10.0 * (e / n as f64).log10())
     }
     fn range(&self) -> Option<f64> {
         let start = self.relative_start(-20.0)?;
-        let n: u64 = self.count[start..].iter().map(|c| *c as u64).sum();
+        let from = start.max(self.lo);
+        if from >= self.hi { return None; }
+        let n: u64 = self.count[from..self.hi].iter().map(|c| *c as u64).sum();
         if n == 0 { return None; }
         let pick = |percent: f64| -> f64 {
             // Tech 3342 reference: sorted(round((n - 1) * p / 100 + 1)), one-based.
             let rank = (((n - 1) as f64) * percent / 100.0 + 1.0).round() as u64;
             let mut seen = 0u64;
-            for i in start..BINS {
+            for i in from..self.hi {
                 seen += self.count[i] as u64;
                 if seen >= rank { return ABS_GATE + (i as f64 + 0.5) * BIN_LU; }
             }
@@ -153,6 +172,15 @@ pub struct Loudness {
     range: f64,
     max_m: f64,
     max_s: f64,
+    /// The z (mean energy) that produced max_m/max_s; db() is monotone in z, so a push whose z
+    /// does not beat these skips the log10 without changing the max.
+    max_m_z: f64,
+    max_s_z: f64,
+    /// The readings of the last push-derived state; `None` after push/reset/set_window changed it.
+    cached: Cell<Option<Readings>>,
+    /// Last true_peak/sample_peak, keyed on the tp_max/sample_max bits: the maxima only change
+    /// when a new peak arrives, so repeated readings between peaks skip the two log10.
+    peak_cache: Cell<(u64, u64, f32, f32)>,
 }
 
 fn db(z: f64) -> f64 { if z < 1.0e-14 { FLOOR as f64 } else { OFFSET + 10.0 * z.log10() } }
@@ -166,6 +194,8 @@ impl Loudness {
             samples: 0, edge: 48.0, win: [400, 3000, 10_000], win_e: [0.0; 3], win_n: [0; 3],
             integrated_hist: Histogram::new(), range_hist: Histogram::new(),
             integrated: FLOOR as f64, range: 0.0, max_m: FLOOR as f64, max_s: FLOOR as f64,
+            max_m_z: 0.0, max_s_z: 0.0, cached: Cell::new(None),
+            peak_cache: Cell::new((0, 0, FLOOR, FLOOR)),
         };
         l.set_sample_rate(sample_rate);
         l
@@ -186,6 +216,7 @@ impl Loudness {
         let w = ((seconds.clamp(1.0, 30.0) * 1000.0).round() as usize).min(RING - 8);
         if w == self.win[2] { return; }
         self.win[2] = w;
+        self.cached.set(None);
         let (mut e, mut n) = (0.0, 0u64);
         let have = (self.n_sub as usize).min(w);
         for k in 0..have {
@@ -218,40 +249,239 @@ impl Loudness {
         self.range = 0.0;
         self.max_m = FLOOR as f64;
         self.max_s = FLOOR as f64;
+        self.max_m_z = 0.0;
+        self.max_s_z = 0.0;
+        self.cached.set(None);
     }
 
     /// One frame. With `stereo` false only `l` is measured (a mono input, weight 1).
+    #[inline]
     pub fn process(&mut self, l: f32, r: f32, stereo: bool) {
-        let channels = if stereo { 2 } else { 1 };
-        let input = [l as f64, r as f64];
-        let mut energy = 0.0;
-        for c in 0..channels {
-            let y = self.stage2[c].run(self.stage1[c].run(input[c]));
-            energy += y * y;
-            self.sample_max = self.sample_max.max(input[c].abs());
-            // True peak: the four interpolated phases of the unweighted signal.
-            let h = &mut self.tp_hist[c];
-            h[self.tp_pos] = input[c];
-            h[self.tp_pos + 12] = input[c];
-            let taps = &h[self.tp_pos + 1..self.tp_pos + 13];
+        // Keep the once-per-millisecond block push out of the per-frame hot path's registers.
+        #[inline(never)]
+        fn push_slow(l: &mut Loudness, e: f64, n: u32) { l.push(e, n); }
+        let x0 = l as f64;
+        let pos = self.tp_pos;
+        let fill = self.tp_fill;
+        let mut tp_max = self.tp_max;
+        let mut sample_max = self.sample_max;
+        let energy;
+        if stereo {
+            let x1 = r as f64;
+            #[cfg(target_arch = "aarch64")]
+            {
+                // Both channels share the same K-weighting coefficients (set_sample_rate builds them alike).
+                // SAFETY: NEON is baseline on aarch64 and every lane performs the same IEEE ops as Biquad::run.
+                unsafe {
+                    use std::arch::aarch64::*;
+                    let xv = vcombine_f64(vdup_n_f64(x0), vdup_n_f64(x1));
+                    let c = self.stage1[0];
+                    let mut z1 = vcombine_f64(vdup_n_f64(c.z1), vdup_n_f64(self.stage1[1].z1));
+                    let mut z2 = vcombine_f64(vdup_n_f64(c.z2), vdup_n_f64(self.stage1[1].z2));
+                    let y1 = vaddq_f64(vmulq_f64(vdupq_n_f64(c.b0), xv), z1);
+                    z1 = vaddq_f64(vsubq_f64(vmulq_f64(vdupq_n_f64(c.b1), xv), vmulq_f64(vdupq_n_f64(c.a1), y1)), z2);
+                    z2 = vsubq_f64(vmulq_f64(vdupq_n_f64(c.b2), xv), vmulq_f64(vdupq_n_f64(c.a2), y1));
+                    self.stage1[0].z1 = vgetq_lane_f64::<0>(z1);
+                    self.stage1[1].z1 = vgetq_lane_f64::<1>(z1);
+                    self.stage1[0].z2 = vgetq_lane_f64::<0>(z2);
+                    self.stage1[1].z2 = vgetq_lane_f64::<1>(z2);
+                    let c = self.stage2[0];
+                    let mut z1 = vcombine_f64(vdup_n_f64(c.z1), vdup_n_f64(self.stage2[1].z1));
+                    let mut z2 = vcombine_f64(vdup_n_f64(c.z2), vdup_n_f64(self.stage2[1].z2));
+                    let y = vaddq_f64(vmulq_f64(vdupq_n_f64(c.b0), y1), z1);
+                    z1 = vaddq_f64(vsubq_f64(vmulq_f64(vdupq_n_f64(c.b1), y1), vmulq_f64(vdupq_n_f64(c.a1), y)), z2);
+                    z2 = vsubq_f64(vmulq_f64(vdupq_n_f64(c.b2), y1), vmulq_f64(vdupq_n_f64(c.a2), y));
+                    self.stage2[0].z1 = vgetq_lane_f64::<0>(z1);
+                    self.stage2[1].z1 = vgetq_lane_f64::<1>(z1);
+                    self.stage2[0].z2 = vgetq_lane_f64::<0>(z2);
+                    self.stage2[1].z2 = vgetq_lane_f64::<1>(z2);
+                    let ya = vgetq_lane_f64::<0>(y);
+                    let yb = vgetq_lane_f64::<1>(y);
+                    let mut e = 0.0;
+                    e += ya * ya;
+                    e += yb * yb;
+                    energy = e;
+                }
+            }
+            #[cfg(not(target_arch = "aarch64"))]
+            {
+                let c1 = self.stage1[0];
+                let c2 = self.stage2[0];
+                let mut a1 = c1.z1;
+                let mut a2 = c1.z2;
+                let mut b1 = self.stage1[1].z1;
+                let mut b2 = self.stage1[1].z2;
+                let y1a = c1.b0 * x0 + a1;
+                a1 = c1.b1 * x0 - c1.a1 * y1a + a2;
+                a2 = c1.b2 * x0 - c1.a2 * y1a;
+                let y1b = c1.b0 * x1 + b1;
+                b1 = c1.b1 * x1 - c1.a1 * y1b + b2;
+                b2 = c1.b2 * x1 - c1.a2 * y1b;
+                self.stage1[0].z1 = a1;
+                self.stage1[0].z2 = a2;
+                self.stage1[1].z1 = b1;
+                self.stage1[1].z2 = b2;
+                let mut a1 = c2.z1;
+                let mut a2 = c2.z2;
+                let mut b1 = self.stage2[1].z1;
+                let mut b2 = self.stage2[1].z2;
+                let ya = c2.b0 * y1a + a1;
+                a1 = c2.b1 * y1a - c2.a1 * ya + a2;
+                a2 = c2.b2 * y1a - c2.a2 * ya;
+                let yb = c2.b0 * y1b + b1;
+                b1 = c2.b1 * y1b - c2.a1 * yb + b2;
+                b2 = c2.b2 * y1b - c2.a2 * yb;
+                self.stage2[0].z1 = a1;
+                self.stage2[0].z2 = a2;
+                self.stage2[1].z1 = b1;
+                self.stage2[1].z2 = b2;
+                let mut e = 0.0;
+                e += ya * ya;
+                e += yb * yb;
+                energy = e;
+            }
+            sample_max = sample_max.max(x0.abs());
+            sample_max = sample_max.max(x1.abs());
+            let h0 = self.tp_hist[0].as_mut_ptr();
+            let h1 = self.tp_hist[1].as_mut_ptr();
+            // SAFETY: tp_pos is kept in 0..12 by new/reset and this function, so these indices fit 24.
+            unsafe {
+                *h0.add(pos) = x0;
+                *h0.add(pos + 12) = x0;
+                *h1.add(pos) = x1;
+                *h1.add(pos + 12) = x1;
+            }
             // Until the filter holds 12 real samples, the zeros before a signal already running
             // (insert, RESET) would read as a step and overshoot by up to 1 dB: use the sample peak.
-            if self.tp_fill < 11 { self.tp_max = self.tp_max.max(input[c].abs()); continue; }
-            for p in 0..4 {
-                let mut acc = 0.0;
-                for k in 0..12 { acc += TP_FIR[k][p] * taps[k]; }
-                self.tp_max = self.tp_max.max(acc.abs());
+            if fill < 11 {
+                tp_max = tp_max.max(x0.abs());
+                tp_max = tp_max.max(x1.abs());
+            } else {
+                #[cfg(target_arch = "aarch64")]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist; TP_FIR has 48 doubles; lane indices 0/1 are valid.
+                    unsafe {
+                        use std::arch::aarch64::*;
+                        // tp_pos < 12, so the shifted offset is zero; it keeps all coefficient loads on one base.
+                        let fir = (TP_FIR.as_ptr() as *const f64).add(pos >> 63);
+                        let mut p0 = h0.add(pos + 1);
+                        let mut p1 = h1.add(pos + 1);
+                        let mut a01 = vdupq_n_f64(0.0);
+                        let mut a23 = vdupq_n_f64(0.0);
+                        let mut b01 = vdupq_n_f64(0.0);
+                        let mut b23 = vdupq_n_f64(0.0);
+                        for k in 0..12 {
+                            let c01 = vld1q_f64(fir.add(k * 4));
+                            let c23 = vld1q_f64(fir.add(k * 4 + 2));
+                            let v0 = vdupq_n_f64(*p0);
+                            let v1 = vdupq_n_f64(*p1);
+                            p0 = p0.add(1);
+                            p1 = p1.add(1);
+                            a01 = vaddq_f64(a01, vmulq_f64(c01, v0));
+                            a23 = vaddq_f64(a23, vmulq_f64(c23, v0));
+                            b01 = vaddq_f64(b01, vmulq_f64(c01, v1));
+                            b23 = vaddq_f64(b23, vmulq_f64(c23, v1));
+                        }
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(a01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(a01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(a23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(a23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(b01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(b01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(b23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(b23).abs());
+                    }
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist.
+                    let (t0, t1) = unsafe { (h0.add(pos + 1), h1.add(pos + 1)) };
+                    let mut acc0 = [0.0f64; 4];
+                    let mut acc1 = [0.0f64; 4];
+                    for k in 0..12 {
+                        let f = TP_FIR[k];
+                        // SAFETY: k is below 12 and each tap buffer holds 12 entries.
+                        let (a, b) = unsafe { (*t0.add(k), *t1.add(k)) };
+                        for p in 0..4 {
+                            acc0[p] += f[p] * a;
+                            acc1[p] += f[p] * b;
+                        }
+                    }
+                    for p in 0..4 { tp_max = tp_max.max(acc0[p].abs()); }
+                    for p in 0..4 { tp_max = tp_max.max(acc1[p].abs()); }
+                }
+            }
+        } else {
+            let mut s1 = self.stage1[0];
+            let mut s2 = self.stage2[0];
+            let y = s2.run(s1.run(x0));
+            self.stage1[0].z1 = s1.z1;
+            self.stage1[0].z2 = s1.z2;
+            self.stage2[0].z1 = s2.z1;
+            self.stage2[0].z2 = s2.z2;
+            let mut e = 0.0;
+            e += y * y;
+            energy = e;
+            sample_max = sample_max.max(x0.abs());
+            let h0 = self.tp_hist[0].as_mut_ptr();
+            // SAFETY: tp_pos is kept in 0..12 by new/reset and this function, so these indices fit 24.
+            unsafe {
+                *h0.add(pos) = x0;
+                *h0.add(pos + 12) = x0;
+            }
+            if fill < 11 {
+                tp_max = tp_max.max(x0.abs());
+            } else {
+                #[cfg(target_arch = "aarch64")]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist; TP_FIR has 48 doubles; lane indices 0/1 are valid.
+                    unsafe {
+                        use std::arch::aarch64::*;
+                        // tp_pos < 12, so the shifted offset is zero; it keeps all coefficient loads on one base.
+                        let fir = (TP_FIR.as_ptr() as *const f64).add(pos >> 63);
+                        let mut p0 = h0.add(pos + 1);
+                        let mut c01 = vdupq_n_f64(0.0);
+                        let mut c23 = vdupq_n_f64(0.0);
+                        for k in 0..12 {
+                            let f01 = vld1q_f64(fir.add(k * 4));
+                            let f23 = vld1q_f64(fir.add(k * 4 + 2));
+                            let a = vdupq_n_f64(*p0);
+                            p0 = p0.add(1);
+                            c01 = vaddq_f64(c01, vmulq_f64(f01, a));
+                            c23 = vaddq_f64(c23, vmulq_f64(f23, a));
+                        }
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(c01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(c01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(c23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(c23).abs());
+                    }
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist.
+                    let t0 = unsafe { h0.add(pos + 1) };
+                    let mut acc = [0.0f64; 4];
+                    for k in 0..12 {
+                        let f = TP_FIR[k];
+                        // SAFETY: k is below 12 and the tap buffer holds 12 entries.
+                        let a = unsafe { *t0.add(k) };
+                        for p in 0..4 { acc[p] += f[p] * a; }
+                    }
+                    for p in 0..4 { tp_max = tp_max.max(acc[p].abs()); }
+                }
             }
         }
-        if self.tp_fill < 11 { self.tp_fill += 1; }
-        self.tp_pos = (self.tp_pos + 1) % 12;
+        if fill < 11 { self.tp_fill = fill + 1; }
+        self.tp_pos = if pos == 11 { 0 } else { pos + 1 };
+        self.tp_max = tp_max;
+        self.sample_max = sample_max;
         self.sub_energy += energy;
         self.samples += 1;
         if self.samples as f64 >= self.edge - 1.0e-9 {
             let n = (self.samples - self.sub_start) as u32;
             self.sub_start = self.samples;
             let e = std::mem::take(&mut self.sub_energy);
-            self.push(e, n);
+            push_slow(self, e, n);
             self.edge = (self.n_sub + 1) as f64 * self.sr / 1000.0;
         }
     }
@@ -277,18 +507,36 @@ impl Loudness {
             }
         }
         self.n_sub += 1;
-        if self.n_sub >= 400 { self.max_m = self.max_m.max(self.window_db(0)); }
-        if self.n_sub >= 3000 { self.max_s = self.max_s.max(self.window_db(1)); }
-        if self.n_sub % 100 == 0 {
-            if self.n_sub >= 400 {
-                let z = self.win_e[0] / self.win_n[0].max(1) as f64;
-                self.integrated_hist.add(db(z), z);
-                self.integrated = self.integrated_hist.integrated().unwrap_or(FLOOR as f64);
+        self.cached.set(None);
+        let every_100 = self.n_sub % 100 == 0;
+        if self.n_sub >= 400 {
+            // db() is monotone in z, so the log10 only runs when z beats the z that produced max_m;
+            // the 100 ms histogram add reuses the same z and db(z).
+            let z = self.win_e[0] / self.win_n[0].max(1) as f64;
+            if z > self.max_m_z || every_100 {
+                let ld = db(z);
+                if z > self.max_m_z {
+                    self.max_m = self.max_m.max(ld);
+                    self.max_m_z = z;
+                }
+                if every_100 {
+                    self.integrated_hist.add(ld, z);
+                    self.integrated = self.integrated_hist.integrated().unwrap_or(FLOOR as f64);
+                }
             }
-            if self.n_sub >= 3000 {
-                let z = self.win_e[1] / self.win_n[1].max(1) as f64;
-                self.range_hist.add(db(z), z);
-                self.range = self.range_hist.range().unwrap_or(0.0);
+        }
+        if self.n_sub >= 3000 {
+            let z = self.win_e[1] / self.win_n[1].max(1) as f64;
+            if z > self.max_s_z || every_100 {
+                let ld = db(z);
+                if z > self.max_s_z {
+                    self.max_s = self.max_s.max(ld);
+                    self.max_s_z = z;
+                }
+                if every_100 {
+                    self.range_hist.add(ld, z);
+                    self.range = self.range_hist.range().unwrap_or(0.0);
+                }
             }
         }
     }
@@ -298,21 +546,42 @@ impl Loudness {
     }
 
     pub fn readings(&self) -> Readings {
-        let heard = self.n_sub > 0;
-        let tp = if self.tp_max > 1.0e-9 { 20.0 * self.tp_max.log10() } else { FLOOR as f64 };
-        Readings {
-            momentary: if heard { self.window_db(0) as f32 } else { FLOOR },
-            short_term: if heard { self.window_db(1) as f32 } else { FLOOR },
-            sliding: if heard { self.window_db(2) as f32 } else { FLOOR },
-            integrated: self.integrated as f32,
-            range: self.range as f32,
-            true_peak: tp as f32,
-            max_momentary: self.max_m as f32,
-            max_short_term: self.max_s as f32,
-            range_stable: (self.n_sub >= 60_000) as i32,
-            elapsed: (self.n_sub as f32) / 1000.0,
-            sample_peak: if self.sample_max > 1.0e-9 { (20.0 * self.sample_max.log10()) as f32 } else { FLOOR },
-        }
+        // tp_max/sample_max are running maxima: they change only when a new peak arrives, so the
+        // two log10 are cached on their exact bits and every reading stays fresh.
+        let key = (self.tp_max.to_bits(), self.sample_max.to_bits());
+        let (kt, ks, c_tp, c_sp) = self.peak_cache.get();
+        let (tp, sp) = if kt == key.0 && ks == key.1 {
+            (c_tp, c_sp)
+        } else {
+            let t = if self.tp_max > 1.0e-9 { 20.0 * self.tp_max.log10() } else { FLOOR as f64 };
+            let p = if self.sample_max > 1.0e-9 { (20.0 * self.sample_max.log10()) as f32 } else { FLOOR };
+            self.peak_cache.set((key.0, key.1, t as f32, p));
+            (t as f32, p)
+        };
+        let mut r = match self.cached.get() {
+            Some(r) => r,
+            None => {
+                let heard = self.n_sub > 0;
+                let r = Readings {
+                    momentary: if heard { self.window_db(0) as f32 } else { FLOOR },
+                    short_term: if heard { self.window_db(1) as f32 } else { FLOOR },
+                    sliding: if heard { self.window_db(2) as f32 } else { FLOOR },
+                    integrated: self.integrated as f32,
+                    range: self.range as f32,
+                    true_peak: tp,
+                    max_momentary: self.max_m as f32,
+                    max_short_term: self.max_s as f32,
+                    range_stable: (self.n_sub >= 60_000) as i32,
+                    elapsed: (self.n_sub as f32) / 1000.0,
+                    sample_peak: sp,
+                };
+                self.cached.set(Some(r));
+                r
+            }
+        };
+        r.true_peak = tp;
+        r.sample_peak = sp;
+        r
     }
 }
 

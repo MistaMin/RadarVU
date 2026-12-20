@@ -6,6 +6,7 @@
 //! never touches the meter: it reads that copy, and asks for a RESET through a counter.
 
 pub mod editor;
+mod fast_raster;
 pub mod params;
 pub mod state;
 

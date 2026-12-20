@@ -111,6 +111,70 @@ impl Channel {
     }
 }
 
+/// Coefficients `meter_process` used to recompute on every chunk. One copy, same expressions.
+#[derive(Clone, Copy)]
+struct BallCoeff {
+    dt: f32,
+    release: f32,
+    rms_a: f32,
+    ppm_atk: f32,
+    ppm_rel: f32,
+    ebu_c1: f32,
+    ebu_c2: f32,
+    ebu_c3: f32,
+    ebu_release: f32,
+    ebu_slow_c: f32,
+    corr_keep: f32,
+}
+
+/// One channel of the ballistic detector. `EBU` selects the three-stage path; the other arm is the PPM one-pole.
+#[inline(always)]
+fn meter_channel_step<const EBU: bool>(state: &mut Channel, overs: &mut u32, sample: f32, c: BallCoeff) {
+    let rectified = sample.abs() * SINE_TO_RMS;
+    let accel = WN * WN * (rectified - state.x) - (2.0 * ZETA * WN) * state.v;
+    state.v += accel * c.dt;
+    state.x = (state.x + state.v * c.dt).max(1.0e-9);
+    let mag = sample.abs().max(1.0e-9);
+    if mag >= state.peak {
+        state.peak = mag;
+        state.hold = PEAK_HOLD_S;
+    } else if state.hold > 0.0 {
+        state.hold = (state.hold - c.dt).max(0.0);
+    } else {
+        state.peak = (state.peak * c.release).max(mag);
+    }
+    if mag >= state.numeric_peak {
+        state.numeric_peak = mag;
+        state.numeric_peak_hold_t = VALUE_HOLD_S;
+    } else if state.numeric_peak_hold_t > 0.0 {
+        state.numeric_peak_hold_t = (state.numeric_peak_hold_t - c.dt).max(0.0);
+    } else {
+        state.numeric_peak = mag;
+    }
+    if mag > 1.0 {
+        state.over_run += 1;
+        if state.over_run == 3 { *overs = overs.saturating_add(1); }
+    } else {
+        state.over_run = 0;
+    }
+    if mag >= 1.0 { state.clip_t = CLIP_HOLD_S; }
+    else { state.clip_t = (state.clip_t - c.dt).max(0.0); }
+    state.rms += c.rms_a * (sample * sample - state.rms);
+    state.rms = state.rms.max(1.0e-16);
+    if EBU {
+        let level = sample.abs();
+        if level > state.ppm_slow { state.ppm_slow += c.ebu_c1 * (level - state.ppm_slow); } else { state.ppm_slow *= c.ebu_release; }
+        if state.ppm_slow > state.ppm_fast { state.ppm_fast += c.ebu_c2 * (state.ppm_slow - state.ppm_fast); } else { state.ppm_fast *= c.ebu_release; }
+        if state.ppm_fast > state.ppm_third { state.ppm_third += c.ebu_c3 * (state.ppm_fast - state.ppm_third); } else { state.ppm_third *= c.ebu_release; }
+        state.ppm = state.ppm_third.max(1.0e-9);
+        state.ppm_slow_out += c.ebu_slow_c * (state.ppm - state.ppm_slow_out);
+    } else {
+        let coeff = if mag > state.ppm { c.ppm_atk } else { c.ppm_rel };
+        state.ppm += coeff * (mag - state.ppm);
+        state.ppm = state.ppm.max(1.0e-9);
+    }
+}
+
 /// Attack/release coefficients for the peak-programme meters (ITU-R BS.645-2 Annex 2 Table 1).
 fn ppm_coeff(kind: i32, sr: f32) -> (f32, f32) {
     let (attack_ms, decay_db, decay_s) = match kind {
@@ -161,10 +225,8 @@ fn peak_colour(v: f32, ceiling: f32, p: Palette) -> Color {
 
 fn db_text(v: f32) -> String {
     if v <= -100.0 { "−−.−".to_string() }
-    else {
-        let s = format!("{:.1}", v.abs());
-        if v < -0.049 { format!("−{s}") } else { s }
-    }
+    else if v < -0.049 { format!("−{:.1}", v.abs()) }
+    else { format!("{:.1}", v.abs()) }
 }
 
 /// The header chips, shared by the drawing code and the click hit-test so the two cannot drift.
@@ -221,10 +283,28 @@ pub struct Meter {
     clean: Vec<f32>,
     /// Made by the first radar paint with the fill on, for the density it is painted at.
     scope_lut: Option<ScopeLut>,
+    fill_radius: Vec<f32>,
+    fill_colours: Vec<Color>,
+    fill_pixels: Vec<u32>,
     /// The loudness readings of the meter this one shows; `None` on a meter that measures.
     shown: Option<loudness::Readings>,
     fill_on: bool,
     fft_on: bool,
+    // Per-rate, per-kind ballistics. Same expressions as the old per-chunk math.
+    // Refreshed from set_sample_rate/setup; meter_process refreshes if kind or rate was written directly.
+    ball_dt: f32,
+    ball_release: f32,
+    ball_rms_a: f32,
+    ball_ppm_atk: f32,
+    ball_ppm_rel: f32,
+    ball_ebu_c1: f32,
+    ball_ebu_c2: f32,
+    ball_ebu_c3: f32,
+    ball_ebu_release: f32,
+    ball_ebu_slow_c: f32,
+    ball_corr_keep: f32,
+    ball_for_kind: i32,
+    ball_for_sr: f32,
 }
 
 /// The settings a meter takes from the plug-in's parameters.
@@ -265,6 +345,64 @@ impl View {
     pub fn readings(&self) -> loudness::Readings { self.readings }
     /// Seconds of audio metered since the last reset.
     pub fn elapsed_seconds(&self) -> f64 { self.elapsed_frames as f64 / self.sample_rate as f64 }
+
+    /// A hash of every field that can change the face, for an editor that skips unchanged frames.
+    pub fn fingerprint(&self) -> u64 {
+        const PRIME: u64 = 0x0000_0100_0000_01b3;
+        let mut lanes = [0xcbf2_9ce4_8422_2325u64, 0x9e37_79b9_7f4a_7c15, 0xd1b5_4a32_d192_ed03, 0x94d0_49bb_1331_11ebu64];
+        let mut n = 0usize;
+        macro_rules! mix {
+            ($v:expr) => {{
+                n += 1;
+                let lane = &mut lanes[n & 3];
+                *lane = (*lane ^ ($v as u64)).wrapping_mul(PRIME);
+            }};
+        }
+        mix!(self.sample_rate.to_bits());
+        mix!(self.window.to_bits());
+        mix!(self.kind as u32);
+        mix!(self.reference_db.to_bits());
+        mix!(self.history_len);
+        mix!(self.history_idx);
+        mix!(self.history_acc.to_bits());
+        mix!(self.elapsed_frames);
+        for pair in self.history.chunks_exact(2) {
+            mix!(u64::from(pair[0].to_bits()) | (u64::from(pair[1].to_bits()) << 32));
+        }
+        for [l, r] in &self.trace {
+            mix!(u64::from(l.to_bits()) | (u64::from(r.to_bits()) << 32));
+        }
+        mix!(self.trace_idx);
+        for c in &self.channels {
+            mix!(c.x.to_bits());
+            mix!(c.v.to_bits());
+            mix!(c.peak.to_bits());
+            mix!(c.numeric_peak.to_bits());
+            mix!(c.numeric_peak_hold_t.to_bits());
+            mix!(c.hold.to_bits());
+            mix!(c.over_run);
+            mix!(c.rms.to_bits());
+            mix!(c.ppm.to_bits());
+            mix!(c.ppm_slow.to_bits());
+            mix!(c.ppm_fast.to_bits());
+            mix!(c.ppm_third.to_bits());
+            mix!(c.ppm_slow_out.to_bits());
+            mix!(c.meter_hold.to_bits());
+            mix!(c.meter_hold_t.to_bits());
+            mix!(c.clip_t.to_bits());
+        }
+        mix!(self.overs);
+        mix!(self.correlation.to_bits());
+        let r = &self.readings;
+        for v in [r.momentary, r.short_term, r.sliding, r.integrated, r.range, r.true_peak, r.max_momentary, r.max_short_term, r.elapsed, r.sample_peak] {
+            mix!(v.to_bits());
+        }
+        mix!(r.range_stable as u32);
+        let mut h = lanes[0] ^ lanes[1].rotate_left(17) ^ lanes[2].rotate_left(31) ^ lanes[3].rotate_left(47);
+        h ^= h >> 33;
+        h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
+        h ^ (h >> 33)
+    }
 }
 
 impl Meter {
@@ -303,9 +441,25 @@ impl Meter {
             scratch: Vec::with_capacity(CHUNK),
             clean: vec![0.0; CHUNK * MAX_CHANNELS],
             scope_lut: None,
+            fill_radius: Vec::new(),
+            fill_colours: Vec::new(),
+            fill_pixels: Vec::new(),
             shown: None,
             fill_on: true,
             fft_on: true,
+            ball_dt: 0.0,
+            ball_release: 0.0,
+            ball_rms_a: 0.0,
+            ball_ppm_atk: 0.0,
+            ball_ppm_rel: 0.0,
+            ball_ebu_c1: 0.0,
+            ball_ebu_c2: 0.0,
+            ball_ebu_c3: 0.0,
+            ball_ebu_release: 0.0,
+            ball_ebu_slow_c: 0.0,
+            ball_corr_keep: 0.0,
+            ball_for_kind: i32::MIN,
+            ball_for_sr: 0.0,
         };
         m.set_sample_rate(sample_rate);
         m
@@ -315,6 +469,7 @@ impl Meter {
     pub fn set_sample_rate(&mut self, sr: f64) {
         self.sample_rate = sr.clamp(8_000.0, 768_000.0) as f32;
         self.loud.set_sample_rate(sr);
+        self.refresh_meter_coeff();
     }
 
     pub fn setup(&mut self, s: &Setup) {
@@ -327,6 +482,7 @@ impl Meter {
         self.reference_db = s.reference_db.clamp(-36.0, 0.0);
         self.set_history_points(s.history_points);
         self.skin = s.skin.clamp(0, 5);
+        self.refresh_meter_coeff();
     }
 
     /// The radar's colour fill and the spectrum analyser on or off (display only).
@@ -446,85 +602,47 @@ impl Meter {
         self.channels[0].clip_t > 0.0 || self.channels[1].clip_t > 0.0
     }
 
+    /// Rebuilds ballistic coefficients from the current rate and kind. Same expressions as the old per-chunk math.
+    fn refresh_meter_coeff(&mut self) {
+        let sr = self.sample_rate;
+        let dt = 1.0 / sr;
+        self.ball_dt = dt;
+        self.ball_release = (-dt / PEAK_RELEASE_SECONDS).exp();
+        self.ball_rms_a = 1.0 - (-1.0 / (300.0 * 0.001 * sr)).exp();
+        let (ppm_atk, ppm_rel) = ppm_coeff(self.kind, sr);
+        self.ball_ppm_atk = ppm_atk;
+        self.ball_ppm_rel = ppm_rel;
+        // EBU (8): three amplitude stages fitted to Tech 3205, each releasing 24 dB in 2.8 s.
+        self.ball_ebu_c1 = 1.0 - (-1.0 / (2.1834e-3 * sr)).exp();
+        self.ball_ebu_c2 = 1.0 - (-1.0 / (0.4374e-3 * sr)).exp();
+        self.ball_ebu_c3 = 1.0 - (-1.0 / (0.1167e-3 * sr)).exp();
+        self.ball_ebu_release = 10f32.powf(-24.0 / 2.8 / 20.0 / sr);
+        self.ball_ebu_slow_c = 1.0 - (-1.0 / (1.15 * sr)).exp();
+        // Correlation window: a 41.7 ms time constant at every rate (0.9995 per sample at 48 kHz).
+        self.ball_corr_keep = (-1.0 / (CORRELATION_TAU_S * sr)).exp();
+        self.ball_for_kind = self.kind;
+        self.ball_for_sr = sr;
+    }
+
     /// Ballistic detector + peak/hold/over/clip + correlation. No allocation on this path.
     fn meter_process(&mut self, samples: &[f32], channels: usize) {
         let ch = channels.clamp(1, MAX_CHANNELS);
         let frames = samples.len() / ch;
-        let dt = 1.0 / self.sample_rate;
-        let release = (-dt / PEAK_RELEASE_SECONDS).exp();
-        let rms_a = 1.0 - (-1.0 / (300.0 * 0.001 * self.sample_rate)).exp();
-        let (ppm_atk, ppm_rel) = ppm_coeff(self.kind, self.sample_rate);
-        // EBU (8): three amplitude stages fitted to Tech 3205, each releasing 24 dB in 2.8 s.
-        let ebu_c1 = 1.0 - (-1.0 / (2.1834e-3 * self.sample_rate)).exp();
-        let ebu_c2 = 1.0 - (-1.0 / (0.4374e-3 * self.sample_rate)).exp();
-        let ebu_c3 = 1.0 - (-1.0 / (0.1167e-3 * self.sample_rate)).exp();
-        let ebu_release = 10f32.powf(-24.0 / 2.8 / 20.0 / self.sample_rate);
-        let ebu_slow_c = 1.0 - (-1.0 / (1.15 * self.sample_rate)).exp();
-        // Correlation window: a 41.7 ms time constant at every rate (0.9995 per sample at 48 kHz).
-        let corr_keep = (-1.0 / (CORRELATION_TAU_S * self.sample_rate)).exp();
-        for frame in 0..frames {
-            for ci in 0..ch {
-                let sample = samples[frame * ch + ci];
-                let rectified = sample.abs() * SINE_TO_RMS;
-                let state = &mut self.channels[ci];
-                // VU galvanometer (underdamped second-order movement; rise and fall share it).
-                let accel = WN * WN * (rectified - state.x) - (2.0 * ZETA * WN) * state.v;
-                state.v += accel * dt;
-                state.x = (state.x + state.v * dt).max(1.0e-9);
-                // Sample peak with a hold, then release.
-                let mag = sample.abs().max(1.0e-9);
-                if mag >= state.peak {
-                    state.peak = mag;
-                    state.hold = PEAK_HOLD_S;
-                } else if state.hold > 0.0 {
-                    state.hold = (state.hold - dt).max(0.0);
-                } else {
-                    state.peak = (state.peak * release).max(mag);
-                }
-                // Numeric peak readout (value hold).
-                if mag >= state.numeric_peak {
-                    state.numeric_peak = mag;
-                    state.numeric_peak_hold_t = VALUE_HOLD_S;
-                } else if state.numeric_peak_hold_t > 0.0 {
-                    state.numeric_peak_hold_t = (state.numeric_peak_hold_t - dt).max(0.0);
-                } else {
-                    state.numeric_peak = mag;
-                }
-                // Over (3 consecutive samples above 0 dBFS) and clip.
-                if mag > 1.0 {
-                    state.over_run += 1;
-                    if state.over_run == 3 { self.overs = self.overs.saturating_add(1); }
-                } else {
-                    state.over_run = 0;
-                }
-                if mag >= 1.0 { state.clip_t = CLIP_HOLD_S; }
-                else { state.clip_t = (state.clip_t - dt).max(0.0); }
-                // RMS (mean square).
-                state.rms += rms_a * (sample * sample - state.rms);
-                state.rms = state.rms.max(1.0e-16);
-                // Peak-programme meter.
-                if self.kind == 8 {
-                    let level = sample.abs();
-                    if level > state.ppm_slow { state.ppm_slow += ebu_c1 * (level - state.ppm_slow); } else { state.ppm_slow *= ebu_release; }
-                    if state.ppm_slow > state.ppm_fast { state.ppm_fast += ebu_c2 * (state.ppm_slow - state.ppm_fast); } else { state.ppm_fast *= ebu_release; }
-                    if state.ppm_fast > state.ppm_third { state.ppm_third += ebu_c3 * (state.ppm_fast - state.ppm_third); } else { state.ppm_third *= ebu_release; }
-                    state.ppm = state.ppm_third.max(1.0e-9);
-                    state.ppm_slow_out += ebu_slow_c * (state.ppm - state.ppm_slow_out);
-                } else {
-                    let coeff = if mag > state.ppm { ppm_atk } else { ppm_rel };
-                    state.ppm += coeff * (mag - state.ppm);
-                    state.ppm = state.ppm.max(1.0e-9);
-                }
-            }
-            // Phase correlation (L/R, on the raw pass-through signal).
-            let l = samples[frame * ch];
-            let r = if ch > 1 { samples[frame * ch + 1] } else { l };
-            self.corr_xx = self.corr_xx * corr_keep + l * l;
-            self.corr_yy = self.corr_yy * corr_keep + r * r;
-            self.corr_xy = self.corr_xy * corr_keep + l * r;
-            let denom = (self.corr_xx * self.corr_yy).sqrt().max(1.0e-12);
-            self.correlation = extra::correlation_db(self.corr_xy / denom);
+        // Tests and show() assign kind and sample_rate without setup. Recompute only then.
+        if self.ball_for_kind != self.kind || self.ball_for_sr.to_bits() != self.sample_rate.to_bits() {
+            self.refresh_meter_coeff();
         }
+        if frames > 0 {
+            if self.kind == 8 {
+                if ch == 2 { self.ballistic::<true, true>(samples, frames); }
+                else { self.ballistic::<true, false>(samples, frames); }
+            } else if ch == 2 {
+                self.ballistic::<false, true>(samples, frames);
+            } else {
+                self.ballistic::<false, false>(samples, frames);
+            }
+        }
+        let dt = self.ball_dt;
         // Held reading (max with a value hold), per channel.
         let held = [self.reading(0), self.reading(1)];
         for ci in 0..ch {
@@ -539,6 +657,58 @@ impl Meter {
                 state.meter_hold = db;
             }
         }
+    }
+
+    /// Specialized frame loop. Correlation's sqrt and dB map run once, on the final accumulators.
+    #[inline(always)]
+    fn ballistic<const EBU: bool, const STEREO: bool>(&mut self, samples: &[f32], frames: usize) {
+        let c = BallCoeff {
+            dt: self.ball_dt,
+            release: self.ball_release,
+            rms_a: self.ball_rms_a,
+            ppm_atk: self.ball_ppm_atk,
+            ppm_rel: self.ball_ppm_rel,
+            ebu_c1: self.ball_ebu_c1,
+            ebu_c2: self.ball_ebu_c2,
+            ebu_c3: self.ball_ebu_c3,
+            ebu_release: self.ball_ebu_release,
+            ebu_slow_c: self.ball_ebu_slow_c,
+            corr_keep: self.ball_corr_keep,
+        };
+        let mut overs = self.overs;
+        let mut xx = self.corr_xx;
+        let mut yy = self.corr_yy;
+        let mut xy = self.corr_xy;
+        if STEREO {
+            let mut lch = self.channels[0];
+            let mut rch = self.channels[1];
+            let (pairs, _) = samples.as_chunks::<2>();
+            for &[l, r] in pairs {
+                meter_channel_step::<EBU>(&mut lch, &mut overs, l, c);
+                meter_channel_step::<EBU>(&mut rch, &mut overs, r, c);
+                xx = xx * c.corr_keep + l * l;
+                yy = yy * c.corr_keep + r * r;
+                xy = xy * c.corr_keep + l * r;
+            }
+            self.channels[0] = lch;
+            self.channels[1] = rch;
+        } else {
+            let mut lch = self.channels[0];
+            for &l in samples.iter().take(frames) {
+                let r = l;
+                meter_channel_step::<EBU>(&mut lch, &mut overs, l, c);
+                xx = xx * c.corr_keep + l * l;
+                yy = yy * c.corr_keep + r * r;
+                xy = xy * c.corr_keep + l * r;
+            }
+            self.channels[0] = lch;
+        }
+        self.overs = overs;
+        self.corr_xx = xx;
+        self.corr_yy = yy;
+        self.corr_xy = xy;
+        let denom = (xx * yy).sqrt().max(1.0e-12);
+        self.correlation = extra::correlation_db(xy / denom);
     }
 
     /// Meters one block of planar audio: stereo, or mono when `right` is `None`. No allocation.
@@ -584,39 +754,170 @@ impl Meter {
 
     /// Feeds the loudness engine, the ballistic detector, and advances the sweep and the trace.
     /// `samples` is at most one chunk of finite, interleaved samples.
+    #[inline(always)]
     fn feed(&mut self, samples: &[f32], ch: usize) {
         self.scratch.clear();
         let frames = samples.len() / ch;
+        // Hoisted chunk-invariant locals: the loudness and ballistic calls do not change them.
+        let sr = self.sample_rate as f64;
+        let history_step = self.history_step;
+        let history_len = self.history_len;
+        let trace_dec = self.trace_dec;
+        let cap = self.scratch.capacity();
+        let mut history_acc = self.history_acc;
+        let mut history_idx = self.history_idx;
+        let mut elapsed_frames = self.elapsed_frames;
+        let mut trace_dec_ct = self.trace_dec_ct;
+        let mut trace_idx = self.trace_idx;
         let mut offset = 0;
         while offset < frames {
             // Advance both detectors only as far as the next history timestamp. Sampling after
             // an entire host block repeated its final reading when the block spanned several bins.
-            let until_capture = ((self.history_step - self.history_acc) * self.sample_rate as f64 - 1.0e-7)
+            let until_capture = ((history_step - history_acc) * sr - 1.0e-7)
                 .ceil().max(1.0) as usize;
             let n = until_capture.min(frames - offset);
             let chunk = &samples[offset * ch..(offset + n) * ch];
             self.loud.process_interleaved(chunk, ch);
             self.meter_process(chunk, ch);
-            for frame in chunk.chunks_exact(ch) {
-                let l = frame[0];
-                let r = if ch > 1 { frame[1] } else { l };
-                if self.scratch.len() < self.scratch.capacity() { self.scratch.push(0.5 * (l + r)); } // mono mix for the spectrum ring
-                self.trace_dec_ct += 1;
-                if self.trace_dec_ct >= self.trace_dec {
-                    self.trace_dec_ct = 0;
-                    self.trace[self.trace_idx] = [l, r];
-                    self.trace_idx = (self.trace_idx + 1) % TRACE;
+            let len = self.scratch.len();
+            let take = n.min(cap - len);
+            {
+                let dst = self.scratch.spare_capacity_mut();
+                let trace = &mut self.trace;
+                if ch == 2 {
+                    let (pairs, _) = chunk.as_chunks::<2>();
+                    // The zip stops at min(spare, n) == take, so only the kept scratch prefix is
+                    // written and there is no per-frame capacity branch.
+                    for (d, &[l, r]) in dst.iter_mut().zip(pairs) {
+                        d.write(0.5 * (l + r)); // mono mix for the spectrum ring
+                    }
+                    if trace_dec == 8 {
+                        let first = if trace_dec_ct < 8 { 8 - trace_dec_ct } else { 1 } as usize;
+                        let mut idx = first - 1;
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let [l, r] = pairs[idx];
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += 8;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    } else if trace_dec == 0 {
+                        for &[l, r] in pairs {
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                        }
+                        trace_dec_ct = 0;
+                    } else {
+                        let step = trace_dec as usize;
+                        let mut idx = if trace_dec_ct < trace_dec { (trace_dec - trace_dec_ct) as usize - 1 } else { 0 };
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let [l, r] = pairs[idx];
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += step;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    }
+                } else if ch == 1 {
+                    for (d, &l) in dst.iter_mut().zip(chunk) {
+                        d.write(0.5 * (l + l));
+                    }
+                    if trace_dec == 8 {
+                        let first = if trace_dec_ct < 8 { 8 - trace_dec_ct } else { 1 } as usize;
+                        let mut idx = first - 1;
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let l = chunk[idx];
+                            trace[trace_idx] = [l, l];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += 8;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    } else if trace_dec == 0 {
+                        for &l in chunk {
+                            trace[trace_idx] = [l, l];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                        }
+                        trace_dec_ct = 0;
+                    } else {
+                        let step = trace_dec as usize;
+                        let mut idx = if trace_dec_ct < trace_dec { (trace_dec - trace_dec_ct) as usize - 1 } else { 0 };
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let l = chunk[idx];
+                            trace[trace_idx] = [l, l];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += step;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    }
+                } else {
+                    for (d, frame) in dst.iter_mut().zip(chunk.chunks_exact(ch)) {
+                        d.write(0.5 * (frame[0] + frame[1]));
+                    }
+                    if trace_dec == 8 {
+                        let first = if trace_dec_ct < 8 { 8 - trace_dec_ct } else { 1 } as usize;
+                        let mut idx = first - 1;
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let l = chunk[idx * ch];
+                            let r = chunk[idx * ch + 1];
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += 8;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    } else if trace_dec == 0 {
+                        for frame in chunk.chunks_exact(ch) {
+                            trace[trace_idx] = [frame[0], frame[1]];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                        }
+                        trace_dec_ct = 0;
+                    } else {
+                        let step = trace_dec as usize;
+                        let mut idx = if trace_dec_ct < trace_dec { (trace_dec - trace_dec_ct) as usize - 1 } else { 0 };
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            trace[trace_idx] = [chunk[idx * ch], chunk[idx * ch + 1]];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += step;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    }
                 }
             }
-            self.elapsed_frames += n as u64;
-            self.history_acc += n as f64 / self.sample_rate as f64;
-            if self.history_acc + 1.0e-12 >= self.history_step {
-                self.history_acc = (self.history_acc - self.history_step).max(0.0);
-                self.history[self.history_idx] = self.radar_reading();
-                self.history_idx = (self.history_idx + 1) % self.history_len;
+            if take > 0 {
+                // SAFETY: `take` values at the tail of `scratch` were just written through `dst`.
+                unsafe { self.scratch.set_len(len + take) };
+            }
+            elapsed_frames += n as u64;
+            history_acc += n as f64 / sr;
+            if history_acc + 1.0e-12 >= history_step {
+                history_acc = (history_acc - history_step).max(0.0);
+                self.history[history_idx] = self.radar_reading();
+                history_idx = (history_idx + 1) % history_len;
             }
             offset += n;
         }
+        self.elapsed_frames = elapsed_frames;
+        self.history_acc = history_acc;
+        self.history_idx = history_idx;
+        self.trace_dec_ct = trace_dec_ct;
+        self.trace_idx = trace_idx;
         self.spectrum_ring.push(&[self.scratch.as_slice()]);
     }
 
@@ -692,17 +993,24 @@ fn chip(s: &mut Scene, p: Palette, r: Rect, label: &str, on: bool) {
 }
 
 fn paint_header(s: &mut Scene, m: &Meter) {
+    use std::fmt::Write as _;
     let p = skin::palette(m.skin);
     s.fill_rect(Rect::new(0.0, 0.0, VIEW_W, HEADER_H), p.header, p.header, true);
     s.line(Point::new(0.0, HEADER_H - 0.5), Point::new(VIEW_W, HEADER_H - 0.5), p.panel_edge, 1.0);
     s.text(Point::new(24.0, 27.0), "RADARVU", p.bright, 20.0, false);
     s.text(Point::new(26.0, 39.0), "METER · LUFS", p.label, 10.0, false);
     let [meter, reference, target, ceiling, window, fill, fft, reset, radar, spec, _, _] = chips();
-    chip(s, p, meter, &format!("METER {}", extra::kind_name(m.kind)), false);
-    chip(s, p, reference, &format!("REF {}", db_text(m.reference_db)), false);
-    chip(s, p, target, &format!("TARGET {} LUFS", db_text(m.target)), false);
-    chip(s, p, ceiling, &format!("CEILING {} dBTP", db_text(m.ceiling)), false);
-    chip(s, p, window, &format!("SWEEP {} s", m.window.round() as i32), false);
+    let mut buf = String::with_capacity(64);
+    buf.clear(); write!(buf, "METER {}", extra::kind_name(m.kind)).unwrap();
+    chip(s, p, meter, &buf, false);
+    buf.clear(); write!(buf, "REF {}", db_text(m.reference_db)).unwrap();
+    chip(s, p, reference, &buf, false);
+    buf.clear(); write!(buf, "TARGET {} LUFS", db_text(m.target)).unwrap();
+    chip(s, p, target, &buf, false);
+    buf.clear(); write!(buf, "CEILING {} dBTP", db_text(m.ceiling)).unwrap();
+    chip(s, p, ceiling, &buf, false);
+    buf.clear(); write!(buf, "SWEEP {} s", m.window.round() as i32).unwrap();
+    chip(s, p, window, &buf, false);
     chip(s, p, fill, "FILL", m.fill_on);
     chip(s, p, fft, "FFT", m.fft_on);
     chip(s, p, reset, "↺ RESET", false);
@@ -711,12 +1019,16 @@ fn paint_header(s: &mut Scene, m: &Meter) {
 }
 
 fn paint_preferences(s: &mut Scene, m: &Meter) {
+    use std::fmt::Write as _;
     let p = skin::palette(m.skin);
     let controls = chips();
     s.text(Point::new(633.0, 498.0), "RADAR RESOLUTION", p.label, 9.0, false);
     s.text(Point::new(815.0, 498.0), "COLOUR SKIN", p.label, 9.0, false);
-    chip(s, p, controls[10], &format!("POINTS {}  ▾", m.history_len), false);
-    chip(s, p, controls[11], &format!("{}  ▾", skin::NAMES[m.skin as usize]), false);
+    let mut buf = String::with_capacity(64);
+    buf.clear(); write!(buf, "POINTS {}  ▾", m.history_len).unwrap();
+    chip(s, p, controls[10], &buf, false);
+    buf.clear(); write!(buf, "{}  ▾", skin::NAMES[m.skin as usize]).unwrap();
+    chip(s, p, controls[11], &buf, false);
 }
 
 fn paint_tp_scale(still: &mut Scene, s: &mut Scene, p: Palette, cell: Rect, tp: f32, ceiling: f32) {
@@ -773,7 +1085,7 @@ fn paint_readouts(still: &mut Scene, s: &mut Scene, m: &Meter) {
         still.fill_round(cell, p.panel_radius.min(9.0), p.cell, p.cell_bottom, true);
         still.stroke_round(cell, p.panel_radius.min(9.0), p.panel_edge, 1.0);
         still.text(Point::new(648.0, y + 21.0), label, p.label, 11.0, false);
-        s.text(Point::new(646.0, y + 58.0), &text, colour, 30.0, false);
+        s.text(Point::new(646.0, y + 58.0), text, colour, 30.0, false);
         if is_tp {
             paint_tp_scale(still, s, p, cell, r.true_peak, m.ceiling);
         } else {
@@ -860,7 +1172,8 @@ struct ScopeLut {
     x0: usize,
     y0: usize,
     side: usize,
-    polar: Vec<(f32, f32)>,
+    turn: Vec<f32>,
+    dist: Vec<f32>,
 }
 
 impl ScopeLut {
@@ -869,15 +1182,202 @@ impl ScopeLut {
         let x0 = ((SCOPE_CX - reach) * density).floor().max(0.0) as usize;
         let y0 = ((SCOPE_CY - reach) * density).floor().max(0.0) as usize;
         let side = (2.0 * reach * density).ceil() as usize + 1;
-        let mut polar = Vec::with_capacity(side * side);
+        let mut turn = Vec::with_capacity(side * side);
+        let mut dist = Vec::with_capacity(side * side);
         for y in 0..side {
             for x in 0..side {
                 let dx = ((x0 + x) as f32 + 0.5) / density - SCOPE_CX;
                 let dy = SCOPE_CY - ((y0 + y) as f32 + 0.5) / density;
-                polar.push(((dy.atan2(dx) / std::f32::consts::TAU).rem_euclid(1.0), dx.hypot(dy)));
+                turn.push((dy.atan2(dx) / std::f32::consts::TAU).rem_euclid(1.0));
+                dist.push(dx.hypot(dy));
             }
         }
-        Self { density, x0, y0, side, polar }
+        Self { density, x0, y0, side, turn, dist }
+    }
+
+    /// Union of the axis-aligned bounds of the annular sector `radius` × `width` turns from `start`
+    /// and the centre, in design coordinates (x right, y down).
+    fn sector_bounds(b: &mut [f64; 4], cx: f64, cy: f64, start: f64, width: f64, radius: f64) {
+        let t0 = start.rem_euclid(1.0);
+        let mut add = |t: f64| {
+            let a = std::f64::consts::TAU * t;
+            let (s, c) = a.sin_cos();
+            let x = cx + radius * c;
+            let y = cy - radius * s;
+            b[0] = b[0].min(x);
+            b[1] = b[1].max(x);
+            b[2] = b[2].min(y);
+            b[3] = b[3].max(y);
+        };
+        add(t0);
+        add(t0 + width);
+        for cardinal in [0.0, 0.25, 0.5, 0.75] {
+            if width >= 1.0 || (cardinal - t0).rem_euclid(1.0) <= width {
+                add(cardinal);
+            }
+        }
+        b[0] = b[0].min(cx);
+        b[1] = b[1].max(cx);
+        b[2] = b[2].min(cy);
+        b[3] = b[3].max(cy);
+    }
+
+    /// Pixel index range `[x0, x1) × [y0, y1)` covering the design-space bounds plus a margin, for
+    /// the 1:1 blit (`density` equal to the LUT density).
+    fn crop_range(&self, bounds: [f64; 4]) -> (usize, usize, usize, usize) {
+        let (k, sx, sy) = (self.density as f64, self.x0 as f64, self.y0 as f64);
+        let margin = 4.0;
+        let xlo = ((bounds[0] - margin) * k - sx - 0.5).floor() as i64 - 2;
+        let xhi = ((bounds[1] + margin) * k - sx - 0.5).ceil() as i64 + 3;
+        let ylo = ((bounds[2] - margin) * k - sy - 0.5).floor() as i64 - 2;
+        let yhi = ((bounds[3] + margin) * k - sy - 0.5).ceil() as i64 + 3;
+        let side = self.side as i64;
+        let x0 = xlo.clamp(0, side) as usize;
+        let x1 = xhi.clamp(0, side) as usize;
+        let y0 = ylo.clamp(0, side) as usize;
+        let y1 = yhi.clamp(0, side) as usize;
+        (x0, x1, y0, y1)
+    }
+
+    /// One row of the fill in the reference per-pixel arithmetic (scalar fallback and tail).
+    fn fill_row_scalar(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        for ((o, &turn), &distance) in out.iter_mut().zip(turn).zip(dist) {
+            let at = len_m1 - (newest - turn).rem_euclid(1.0) * len_f;
+            let i = (at.max(0.0) as usize).min(len - 2);
+            let edge = radius[i] + (radius[i + 1] - radius[i]) * (at - i as f32);
+            let outer = (edge - distance) * k + 0.5;
+            let spoke = at * std::f32::consts::TAU / len_f * distance * k + 0.5;
+            let cover = outer.min(spoke).clamp(0.0, 1.0);
+            *o = if cover > 0.0 {
+                let c = colours[i / FILL_GROUP].0;
+                let ch = |shift: u32| (((c >> shift) & 255) as f32 * cover + 0.5) as u32;
+                ((255.0 * cover + 0.5) as u32) << 24 | ch(16) << 16 | ch(8) << 8 | ch(0)
+            } else {
+                0
+            };
+        }
+    }
+
+    /// Fills one row four pixels at a time with the same f32 operation order and rounding per lane,
+    /// then the scalar tail.
+    fn fill_row(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        #[cfg(target_arch = "aarch64")]
+        {
+            // SAFETY: aarch64 always has NEON.
+            unsafe { Self::fill_row_neon(turn, dist, out, radius, colours, newest, len, len_m1, len_f, k) };
+            return;
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            // SAFETY: SSE2 is part of the x86_64 baseline.
+            unsafe { Self::fill_row_sse2(turn, dist, out, radius, colours, newest, len, len_m1, len_f, k) };
+            return;
+        }
+        #[allow(unreachable_code)]
+        Self::fill_row_scalar(turn, dist, out, radius, colours, newest, len, len_m1, len_f, k);
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    unsafe fn fill_row_neon(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        use std::arch::aarch64::*;
+        let n = out.len() & !3;
+        let zero = vdupq_n_f32(0.0);
+        let one = vdupq_n_f32(1.0);
+        let half = vdupq_n_f32(0.5);
+        let c255 = vdupq_n_f32(255.0);
+        let newest_v = vdupq_n_f32(newest);
+        let len_v = vdupq_n_f32(len_f);
+        let lm1_v = vdupq_n_f32(len_m1);
+        let lm2_v = vdupq_n_f32((len - 2) as f32);
+        let k_v = vdupq_n_f32(k);
+        let tau_v = vdupq_n_f32(std::f32::consts::TAU);
+        let mut x = 0usize;
+        while x < n {
+            let t = vld1q_f32(turn.as_ptr().add(x));
+            let d = vld1q_f32(dist.as_ptr().add(x));
+            let diff = vsubq_f32(newest_v, t);
+            let r = vbslq_f32(vcltq_f32(diff, zero), vaddq_f32(diff, one), diff);
+            let at = vsubq_f32(lm1_v, vmulq_f32(r, len_v));
+            let clamped = vminq_f32(vmaxq_f32(at, zero), lm2_v);
+            let iv = vcvtq_s32_f32(clamped);
+            let frac = vsubq_f32(at, vcvtq_f32_s32(iv));
+            let mut idx = [0i32; 4];
+            vst1q_s32(idx.as_mut_ptr(), iv);
+            let (i0, i1, i2, i3) = (idx[0] as usize, idx[1] as usize, idx[2] as usize, idx[3] as usize);
+            let ri = vld1q_f32([radius[i0], radius[i1], radius[i2], radius[i3]].as_ptr());
+            let ri1 = vld1q_f32([radius[i0 + 1], radius[i1 + 1], radius[i2 + 1], radius[i3 + 1]].as_ptr());
+            let edge = vaddq_f32(ri, vmulq_f32(vsubq_f32(ri1, ri), frac));
+            let outer = vaddq_f32(vmulq_f32(vsubq_f32(edge, d), k_v), half);
+            let spoke = vaddq_f32(vmulq_f32(vmulq_f32(vdivq_f32(vmulq_f32(at, tau_v), len_v), d), k_v), half);
+            let cover = vminq_f32(vmaxq_f32(vminq_f32(outer, spoke), zero), one);
+            let mask = vcgtq_f32(cover, zero);
+            let c = [colours[i0 / FILL_GROUP].0, colours[i1 / FILL_GROUP].0, colours[i2 / FILL_GROUP].0, colours[i3 / FILL_GROUP].0];
+            let cr = vld1q_f32([((c[0] >> 16) & 255) as f32, ((c[1] >> 16) & 255) as f32, ((c[2] >> 16) & 255) as f32, ((c[3] >> 16) & 255) as f32].as_ptr());
+            let cg = vld1q_f32([((c[0] >> 8) & 255) as f32, ((c[1] >> 8) & 255) as f32, ((c[2] >> 8) & 255) as f32, ((c[3] >> 8) & 255) as f32].as_ptr());
+            let cb = vld1q_f32([(c[0] & 255) as f32, (c[1] & 255) as f32, (c[2] & 255) as f32, (c[3] & 255) as f32].as_ptr());
+            let ar = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(c255, cover), half)));
+            let rr = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(cr, cover), half)));
+            let gg = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(cg, cover), half)));
+            let bb = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(cb, cover), half)));
+            let packed = vorrq_u32(vshlq_n_u32(ar, 24), vorrq_u32(vshlq_n_u32(rr, 16), vorrq_u32(vshlq_n_u32(gg, 8), bb)));
+            vst1q_u32(out.as_mut_ptr().add(x), vandq_u32(packed, mask));
+            x += 4;
+        }
+        if n < out.len() {
+            Self::fill_row_scalar(&turn[n..], &dist[n..], &mut out[n..], radius, colours, newest, len, len_m1, len_f, k);
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    unsafe fn fill_row_sse2(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        use std::arch::x86_64::*;
+        let n = out.len() & !3;
+        let zero = _mm_set1_ps(0.0);
+        let one = _mm_set1_ps(1.0);
+        let half = _mm_set1_ps(0.5);
+        let c255 = _mm_set1_ps(255.0);
+        let newest_v = _mm_set1_ps(newest);
+        let len_v = _mm_set1_ps(len_f);
+        let lm1_v = _mm_set1_ps(len_m1);
+        let lm2_v = _mm_set1_ps((len - 2) as f32);
+        let k_v = _mm_set1_ps(k);
+        let tau_v = _mm_set1_ps(std::f32::consts::TAU);
+        let mut x = 0usize;
+        while x < n {
+            let t = _mm_loadu_ps(turn.as_ptr().add(x));
+            let d = _mm_loadu_ps(dist.as_ptr().add(x));
+            let diff = _mm_sub_ps(newest_v, t);
+            let neg = _mm_cmplt_ps(diff, zero);
+            let r = _mm_or_ps(_mm_and_ps(neg, _mm_add_ps(diff, one)), _mm_andnot_ps(neg, diff));
+            let at = _mm_sub_ps(lm1_v, _mm_mul_ps(r, len_v));
+            let clamped = _mm_min_ps(_mm_max_ps(at, zero), lm2_v);
+            let iv = _mm_cvttps_epi32(clamped);
+            let frac = _mm_sub_ps(at, _mm_cvtepi32_ps(iv));
+            let mut idx = [0i32; 4];
+            _mm_storeu_si128(idx.as_mut_ptr() as *mut __m128i, iv);
+            let (i0, i1, i2, i3) = (idx[0] as usize, idx[1] as usize, idx[2] as usize, idx[3] as usize);
+            let ri = _mm_loadu_ps([radius[i0], radius[i1], radius[i2], radius[i3]].as_ptr());
+            let ri1 = _mm_loadu_ps([radius[i0 + 1], radius[i1 + 1], radius[i2 + 1], radius[i3 + 1]].as_ptr());
+            let edge = _mm_add_ps(ri, _mm_mul_ps(_mm_sub_ps(ri1, ri), frac));
+            let outer = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(edge, d), k_v), half);
+            let spoke = _mm_add_ps(_mm_mul_ps(_mm_mul_ps(_mm_div_ps(_mm_mul_ps(at, tau_v), len_v), d), k_v), half);
+            let cover = _mm_min_ps(_mm_max_ps(_mm_min_ps(outer, spoke), zero), one);
+            let mask = _mm_cmpgt_ps(cover, zero);
+            let c = [colours[i0 / FILL_GROUP].0, colours[i1 / FILL_GROUP].0, colours[i2 / FILL_GROUP].0, colours[i3 / FILL_GROUP].0];
+            let cr = _mm_loadu_ps([((c[0] >> 16) & 255) as f32, ((c[1] >> 16) & 255) as f32, ((c[2] >> 16) & 255) as f32, ((c[3] >> 16) & 255) as f32].as_ptr());
+            let cg = _mm_loadu_ps([((c[0] >> 8) & 255) as f32, ((c[1] >> 8) & 255) as f32, ((c[2] >> 8) & 255) as f32, ((c[3] >> 8) & 255) as f32].as_ptr());
+            let cb = _mm_loadu_ps([(c[0] & 255) as f32, (c[1] & 255) as f32, (c[2] & 255) as f32, (c[3] & 255) as f32].as_ptr());
+            let ar = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(c255, cover), half));
+            let rr = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(cr, cover), half));
+            let gg = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(cg, cover), half));
+            let bb = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(cb, cover), half));
+            let packed = _mm_or_si128(_mm_slli_epi32::<24>(ar), _mm_or_si128(_mm_slli_epi32::<16>(rr), _mm_or_si128(_mm_slli_epi32::<8>(gg), bb)));
+            _mm_storeu_si128(out.as_mut_ptr().add(x) as *mut __m128i, _mm_and_si128(packed, _mm_castps_si128(mask)));
+            x += 4;
+        }
+        if n < out.len() {
+            Self::fill_row_scalar(&turn[n..], &dist[n..], &mut out[n..], radius, colours, newest, len, len_m1, len_f, k);
+        }
     }
 }
 
@@ -892,33 +1392,98 @@ fn trail_fill(m: &mut Meter, density: f32) -> (Image, Rect) {
     }
     let p = skin::palette(m.skin);
     let len = m.history_len;
-    let radius: Vec<f32> = (0..len).map(|i| extra::position(m.kind, m.history[(m.history_idx + i) % len]) * SCOPE_R).collect();
-    let colours: Vec<Color> = (0..len - 1).step_by(FILL_GROUP).map(|start| {
+    let mut radius = std::mem::take(&mut m.fill_radius);
+    let mut colours = std::mem::take(&mut m.fill_colours);
+    radius.clear();
+    colours.clear();
+    for i in 0..len {
+        radius.push(extra::position(m.kind, m.history[(m.history_idx + i) % len]) * SCOPE_R);
+    }
+    for start in (0..len - 1).step_by(FILL_GROUP) {
         let middle = (start + (start + FILL_GROUP).min(len - 1)) / 2;
         let heat = level_heat(extra::position(m.kind, m.history[(m.history_idx + middle) % len]), p);
         let t = middle as f32 / (len - 1) as f32;
-        heat.mix(p.screen, FILL_OLDEST_BG + (FILL_NEWEST_BG - FILL_OLDEST_BG) * t)
-    }).collect();
+        colours.push(heat.mix(p.screen, FILL_OLDEST_BG + (FILL_NEWEST_BG - FILL_OLDEST_BG) * t));
+    }
     let newest = (m.history_angle(len - 1) / std::f32::consts::TAU).rem_euclid(1.0);
     let lut = m.scope_lut.as_ref().expect("made above");
-    let mut pixels = vec![0u32; lut.side * lut.side];
-    for (out, (turn, distance)) in pixels.iter_mut().zip(&lut.polar) {
-        // The pixel's place among the points, oldest = 0. Below zero is the gap behind the oldest point.
-        let at = (len - 1) as f32 - (newest - turn).rem_euclid(1.0) * len as f32;
-        let i = (at.max(0.0) as usize).min(len - 2);
-        let edge = radius[i] + (radius[i + 1] - radius[i]) * (at - i as f32);
-        // Coverage: one device pixel of ramp at the outer edge and at the oldest spoke.
-        let outer = (edge - distance) * k + 0.5;
-        let spoke = at * std::f32::consts::TAU / len as f32 * distance * k + 0.5;
-        let cover = outer.min(spoke).clamp(0.0, 1.0);
-        if cover > 0.0 {
-            let c = colours[i / FILL_GROUP].0;
-            let ch = |shift: u32| (((c >> shift) & 255) as f32 * cover + 0.5) as u32;
-            *out = ((255.0 * cover + 0.5) as u32) << 24 | ch(16) << 16 | ch(8) << 8 | ch(0);
+    let finite = newest.is_finite() && radius.iter().all(|r| r.is_finite());
+    let (i0, i1, j0, j1) = if density == k && finite {
+        // The fill is nonzero only inside the active history wedge (plus the narrow gap ahead of
+        // the newest point, where the first segment extrapolates) and a pixel of the centre. Bound
+        // those exactly, then crop the image so the rasteriser blits only that box.
+        let len_f = len as f32;
+        let mut lo = usize::MAX;
+        let mut hi = 0usize;
+        let mut maxr = 0.0f32;
+        for i in 0..len - 1 {
+            if radius[i] > 0.0 || radius[i + 1] > 0.0 {
+                lo = lo.min(i);
+                hi = i;
+            }
+        }
+        for &r in &radius {
+            if r > maxr {
+                maxr = r;
+            }
+        }
+        let newest = newest as f64;
+        let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+        let slack = 1.0e-4;
+        if lo != usize::MAX {
+            let at_lo = lo as f32;
+            let at_hi = hi as f32 + 1.0;
+            let r_hi = (((len - 1) as f32 - at_lo) / len_f) as f64;
+            let r_lo = (((len - 1) as f32 - at_hi) / len_f).max(0.0) as f64;
+            ScopeLut::sector_bounds(&mut b, SCOPE_CX as f64, SCOPE_CY as f64, newest - r_hi - slack, r_hi - r_lo + 2.0 * slack, maxr as f64);
+        }
+        // Gap ahead of the newest point: at in (-1, 0), segment 0 extrapolated backwards.
+        let (r0, r1) = (radius[0] as f64, radius[1] as f64);
+        let a = r0 + 0.5 / k as f64;
+        let bcoef = r0 - r1;
+        let gap_r = if bcoef <= 0.0 {
+            a
+        } else {
+            let c = 0.5 * len as f64 / (std::f64::consts::TAU * k as f64);
+            let astar = (-a + (a * a + 4.0 * bcoef * c).sqrt()) / (2.0 * bcoef);
+            if astar >= 1.0 { (a + bcoef).min(c) } else { (a + (a * a + 4.0 * bcoef * c).sqrt()) / 2.0 }
+        };
+        ScopeLut::sector_bounds(&mut b, SCOPE_CX as f64, SCOPE_CY as f64, newest - slack, 1.0 / len as f64 + 2.0 * slack, gap_r);
+        lut.crop_range(b)
+    } else {
+        (0, lut.side, 0, lut.side)
+    };
+    let (bw, bh) = (i1 - i0, j1 - j0);
+    let mut pixels = std::mem::take(&mut m.fill_pixels);
+    pixels.clear();
+    pixels.resize(bw * bh, 0);
+    let len_minus_1 = (len - 1) as f32;
+    let len_f = len as f32;
+    let side = lut.side;
+    for y in j0..j1 {
+        let row = y * side;
+        let out_row = (y - j0) * bw;
+        let turn_row = &lut.turn[row + i0..row + i1];
+        let dist_row = &lut.dist[row + i0..row + i1];
+        let out = &mut pixels[out_row..out_row + bw];
+        if finite {
+            ScopeLut::fill_row(turn_row, dist_row, out, &radius, &colours, newest, len, len_minus_1, len_f, k);
+        } else {
+            ScopeLut::fill_row_scalar(turn_row, dist_row, out, &radius, &colours, newest, len, len_minus_1, len_f, k);
         }
     }
-    let side = lut.side as f32 / k;
-    (Image::new(lut.side as u32, lut.side as u32, pixels), Rect::new(lut.x0 as f32 / k, lut.y0 as f32 / k, side, side))
+    let cropped = i0 != 0 || j0 != 0 || bw != side || bh != side;
+    let dest = if cropped {
+        Rect::new((lut.x0 + i0) as f32 / k, (lut.y0 + j0) as f32 / k, bw as f32 / k, bh as f32 / k)
+    } else {
+        let side = lut.side as f32 / k;
+        Rect::new(lut.x0 as f32 / k, lut.y0 as f32 / k, side, side)
+    };
+    let image = Image::new(bw as u32, bh as u32, &pixels[..]);
+    m.fill_radius = radius;
+    m.fill_colours = colours;
+    m.fill_pixels = pixels;
+    (image, dest)
 }
 
 fn paint_trail(s: &mut Scene, m: &mut Meter, density: f32) {
@@ -927,19 +1492,39 @@ fn paint_trail(s: &mut Scene, m: &mut Meter, density: f32) {
         let (image, dest) = trail_fill(m, density);
         s.image(&Arc::new(image), dest, 1.0);
     }
-    let point = |k: usize| {
-        let i = (m.history_idx + k) % m.history_len;
-        let angle = m.history_angle(k);
-        let radius = extra::position(m.kind, m.history[i]) * SCOPE_R;
-        Point::new(SCOPE_CX + radius * angle.cos(), SCOPE_CY - radius * angle.sin())
-    };
+    // history_angle(k) is sweep_angle() - (history_acc / window) as f32 * TAU - its own k term.
+    // The first two terms are frame-constant, so they are computed once here with the same f32
+    // operations history_angle performs; every point below is then bit-identical to history_angle(k).
+    let base = m.sweep_angle() - (m.history_acc / m.window as f64) as f32 * std::f32::consts::TAU;
+    let len = m.history_len;
+    let len_f = len as f32;
+    let mut i = m.history_idx % len;
+    let mut shared = None;
+    // The moving scene still receives this run's contour, the sweep, the gonio trace and the
+    // readout texts (~350 cmds); reserve once so the cmds Vec does not grow by doubling mid-frame.
+    s.cmds.reserve(len.saturating_sub(2) / (MAX_POINTS - 1) + 271);
     // Keep a crisp contour visible with either fill setting. Each short run has its own alpha
     // (older is fainter), with one shared endpoint so there are no gaps between runs. Short runs
     // also keep each one's box small, which is what the rasteriser's cost follows.
-    for start in (0..m.history_len - 1).step_by(MAX_POINTS - 1) {
-        let end = (start + MAX_POINTS - 1).min(m.history_len - 1);
-        let seg = (start..=end).map(point).collect();
-        let alpha = 0.15 + 0.8 * end as f32 / (m.history_len - 1) as f32;
+    for start in (0..len - 1).step_by(MAX_POINTS - 1) {
+        let end = (start + MAX_POINTS - 1).min(len - 1);
+        let mut seg = Vec::with_capacity(end - start + 1);
+        // Every run after the first opens with the previous run's shared endpoint.
+        if let Some(pt) = shared.take() {
+            seg.push(pt);
+        }
+        for k in start + seg.len()..=end {
+            let angle = base - (len - 1 - k) as f32 * std::f32::consts::TAU / len_f;
+            let radius = extra::position(m.kind, m.history[i]) * SCOPE_R;
+            let pt = Point::new(SCOPE_CX + radius * angle.cos(), SCOPE_CY - radius * angle.sin());
+            seg.push(pt);
+            shared = Some(pt);
+            i += 1;
+            if i == len {
+                i = 0;
+            }
+        }
+        let alpha = 0.15 + 0.8 * end as f32 / (len - 1) as f32;
         s.stroke_poly(seg, p.phosphor.with_alpha(alpha), 1.2, false);
     }
 }
@@ -980,14 +1565,28 @@ fn paint_gonio(still: &mut Scene, s: &mut Scene, m: &Meter) {
     const CHUNKS: usize = 32;
     const RUN: usize = 2;
     let per = TRACE / CHUNKS;
+    // The alpha depends only on start / per; compute the 32 distinct values once, bit-identically.
+    let alphas: [f32; CHUNKS] =
+        std::array::from_fn(|c| 0.25 + 0.6 * (c as f32 / (CHUNKS - 1) as f32));
     let at = |k: usize| {
         let [l, rr] = m.trace[(m.trace_idx + k) % TRACE];
         Point::new(cx + (l + rr) * 0.7071 * r * 0.82, cy - (l - rr) * 0.7071 * r * 0.82)
     };
+    let mut shared = None;
     for start in (0..TRACE - 1).step_by(RUN) {
         let end = (start + RUN).min(TRACE - 1);
-        let alpha = 0.25 + 0.6 * ((start / per) as f32 / (CHUNKS - 1) as f32);
-        s.stroke_poly((start..=end).map(at).collect(), p.phosphor.with_alpha(alpha), 1.2, false);
+        let mut seg = Vec::with_capacity(end - start + 1);
+        // Every run after the first opens with the previous run's shared endpoint.
+        if let Some(pt) = shared.take() {
+            seg.push(pt);
+        }
+        for k in start + seg.len()..=end {
+            let pt = at(k);
+            seg.push(pt);
+            shared = Some(pt);
+        }
+        let alpha = alphas[start / per];
+        s.stroke_poly(seg, p.phosphor.with_alpha(alpha), 1.2, false);
     }
 }
 
@@ -1009,11 +1608,11 @@ fn paint_meter_readout(still: &mut Scene, s: &mut Scene, m: &Meter) {
     let cur = m.radar_reading();
     let peak = m.peak_db(0).max(m.peak_db(1));
     let head = format!("{} {}", extra::kind_name(m.kind), extra::signed_db(cur));
-    s.text(Point::new(170.0, 524.0), &head, meter_colour(cur, p), 22.0, false);
-    s.text(Point::new(414.0, 517.0), &format!("PK {}", extra::signed_db(peak)), p.bright, 16.0, false);
+    s.text(Point::new(170.0, 524.0), head, meter_colour(cur, p), 22.0, false);
+    s.text(Point::new(414.0, 517.0), format!("PK {}", extra::signed_db(peak)), p.bright, 16.0, false);
     phase_gauge(still, s, p, Rect::new(170.0, 536.0, 220.0, 10.0), m.correlation);
     if m.overs > 0 {
-        s.text(Point::new(414.0, 535.0), &format!("OVER {}", m.overs), p.amber, 11.0, false);
+        s.text(Point::new(414.0, 535.0), format!("OVER {}", m.overs), p.amber, 11.0, false);
     }
     if m.any_clip() {
         s.text(Point::new(510.0, 535.0), "CLIP", p.red, 11.0, false);
