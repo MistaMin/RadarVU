@@ -318,6 +318,9 @@ pub struct RadarVuEditor {
     /// The parameter the text field is open for, and the request the view has not taken yet.
     typing: Option<usize>,
     text_request: Option<TextEdit>,
+    /// The fingerprint of the View last shown in `meter`, and the key of the last painted frame.
+    view_fp: Option<u64>,
+    cached_key: Option<u64>,
 }
 
 pub fn make_editor(host: EditorHost) -> Option<Box<dyn Editor>> {
@@ -341,6 +344,8 @@ impl RadarVuEditor {
             menu: None,
             typing: None,
             text_request: None,
+            view_fp: None,
+            cached_key: None,
         };
         editor.apply();
         editor
@@ -372,6 +377,7 @@ impl RadarVuEditor {
     fn apply(&mut self) {
         self.meter.setup(&setup_of(&self.v));
         self.meter.set_toggles(self.fill, self.fft);
+        self.cached_key = None;
     }
 
     /// One whole gesture: the user chose a value.
@@ -403,6 +409,7 @@ impl RadarVuEditor {
             s.request_reset();
         }
         self.meter.clear_spectrum();
+        self.cached_key = None;
     }
 
     fn to_design(&self, x: f32, y: f32) -> Point {
@@ -486,10 +493,13 @@ impl Editor for RadarVuEditor {
         self.zoom = width as f32 / W;
         self.canvas.invalidate_layer();
         self.menu = None;
+        self.cached_key = None;
     }
 
     fn bind(&mut self, state: Option<EditorState>) {
         self.shared = state.and_then(|s| s.downcast::<Shared>().ok());
+        self.view_fp = None;
+        self.cached_key = None;
         if let Some(s) = &self.shared {
             (self.fill, self.fft) = s.toggles();
             self.meter.set_ring(s.ring());
@@ -506,18 +516,111 @@ impl Editor for RadarVuEditor {
 
     fn tick(&mut self, _dt: f32) {
         if let Some(s) = &self.shared {
-            self.meter.show(&s.view());
+            let view = s.view();
+            let fp = view.fingerprint();
+            if self.view_fp != Some(fp) {
+                self.view_fp = Some(fp);
+                self.cached_key = None;
+            }
+            self.meter.show(&view);
             let toggles = s.toggles();
             if toggles != (self.fill, self.fft) {
                 (self.fill, self.fft) = toggles;
                 self.meter.set_toggles(self.fill, self.fft);
+                self.cached_key = None;
             }
         }
     }
 
     fn render(&mut self, scale: f32) -> Frame<'_> {
-        let palette = skin::palette(self.v[idx::SKIN] as i32);
         let density = scale * self.zoom;
+        let still_key = self.meter.still_key();
+        let mut key = 0xcbf2_9ce4_8422_2325u64;
+        macro_rules! fold {
+            ($v:expr) => {{
+                key = (key ^ ($v as u64)).wrapping_mul(0x0000_0100_0000_01b3);
+            }};
+        }
+        match self.view_fp {
+            None => fold!(0u64),
+            Some(fp) => {
+                fold!(1u64);
+                fold!(fp);
+            }
+        }
+        fold!(still_key);
+        fold!(if self.v[idx::MODE] as i32 == 1 && self.fft { self.meter.ring().position() } else { 0 });
+        for value in &self.v {
+            fold!(value.to_bits());
+        }
+        fold!(self.fill as u64);
+        fold!(self.fft as u64);
+        fold!(self.size.0);
+        fold!(self.size.1);
+        fold!(self.zoom.to_bits());
+        fold!(scale.to_bits());
+        fold!(density.to_bits());
+        match &self.menu {
+            None => fold!(0u64),
+            Some(menu) => {
+                fold!(1u64);
+                fold!(menu.param);
+                fold!(menu.chip);
+                for v in [menu.rect.x, menu.rect.y, menu.rect.w, menu.rect.h] {
+                    fold!(v.to_bits());
+                }
+                match menu.hover {
+                    None => fold!(0u64),
+                    Some(i) => {
+                        fold!(1u64);
+                        fold!(i);
+                    }
+                }
+                fold!(menu.items.len());
+                for item in &menu.items {
+                    fold!(item.label.len());
+                    for b in item.label.bytes() {
+                        fold!(b);
+                    }
+                    match item.value {
+                        None => fold!(0u64),
+                        Some(v) => {
+                            fold!(1u64);
+                            fold!(v.to_bits());
+                        }
+                    }
+                    fold!(item.ticked as u64);
+                }
+            }
+        }
+        match self.typing {
+            None => fold!(0u64),
+            Some(i) => {
+                fold!(1u64);
+                fold!(i);
+            }
+        }
+        match &self.text_request {
+            None => fold!(0u64),
+            Some(t) => {
+                fold!(1u64);
+                for v in [t.rect.x, t.rect.y, t.rect.w, t.rect.h] {
+                    fold!(v.to_bits());
+                }
+                fold!(t.text.len());
+                for b in t.text.bytes() {
+                    fold!(b);
+                }
+                fold!(t.label.len());
+                for b in t.label.bytes() {
+                    fold!(b);
+                }
+            }
+        }
+        if self.cached_key == Some(key) {
+            return self.canvas.frame_damaged(density, still_key, |_| {}, |_| {}, Some(&[]));
+        }
+        let palette = skin::palette(self.v[idx::SKIN] as i32);
         // What only a setting changes is rasterised once and kept; the moving parts are drawn over it.
         let (mut still, mut moving) = paint_layers(&mut self.meter, density);
         if let Some(menu) = &self.menu {
@@ -528,10 +631,13 @@ impl Editor for RadarVuEditor {
             typeset(&mut still, palette.mono);
             list.append(still);
         };
-        self.canvas.frame_layered(density, self.meter.still_key(), layer, |list| list.append(moving))
+        let frame = self.canvas.frame_layered(density, still_key, layer, |list| list.append(moving));
+        self.cached_key = Some(key);
+        frame
     }
 
     fn mouse_down(&mut self, x: f32, y: f32, _clicks: u32) {
+        self.cached_key = None;
         let p = self.to_design(x, y);
         // A click with a list open chooses a row or closes the list; it never reaches a chip.
         if let Some(menu) = self.menu.take() {
@@ -548,7 +654,11 @@ impl Editor for RadarVuEditor {
     fn mouse_move(&mut self, x: f32, y: f32) {
         let p = self.to_design(x, y);
         if let Some(menu) = self.menu.as_mut() {
-            menu.hover = menu.at(p);
+            let hover = menu.at(p);
+            if menu.hover != hover {
+                menu.hover = hover;
+                self.cached_key = None;
+            }
         }
     }
 
@@ -570,6 +680,7 @@ impl Editor for RadarVuEditor {
 
     fn key_down(&mut self, key: Key, _modifiers: Modifiers) -> bool {
         let Some(mut menu) = self.menu.take() else { return false };
+        self.cached_key = None;
         let rows = menu.items.len();
         match key {
             Key::Escape => {}
@@ -593,6 +704,9 @@ impl Editor for RadarVuEditor {
 
     fn focus_changed(&mut self, focused: bool) {
         if !focused {
+            if self.menu.is_some() {
+                self.cached_key = None;
+            }
             self.menu = None;
         }
     }
