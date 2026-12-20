@@ -255,37 +255,233 @@ impl Loudness {
     }
 
     /// One frame. With `stereo` false only `l` is measured (a mono input, weight 1).
+    #[inline]
     pub fn process(&mut self, l: f32, r: f32, stereo: bool) {
-        let channels = if stereo { 2 } else { 1 };
-        let input = [l as f64, r as f64];
-        let mut energy = 0.0;
-        for c in 0..channels {
-            let y = self.stage2[c].run(self.stage1[c].run(input[c]));
-            energy += y * y;
-            self.sample_max = self.sample_max.max(input[c].abs());
-            // True peak: the four interpolated phases of the unweighted signal.
-            let h = &mut self.tp_hist[c];
-            h[self.tp_pos] = input[c];
-            h[self.tp_pos + 12] = input[c];
-            let taps = &h[self.tp_pos + 1..self.tp_pos + 13];
+        // Keep the once-per-millisecond block push out of the per-frame hot path's registers.
+        #[inline(never)]
+        fn push_slow(l: &mut Loudness, e: f64, n: u32) { l.push(e, n); }
+        let x0 = l as f64;
+        let pos = self.tp_pos;
+        let fill = self.tp_fill;
+        let mut tp_max = self.tp_max;
+        let mut sample_max = self.sample_max;
+        let energy;
+        if stereo {
+            let x1 = r as f64;
+            #[cfg(target_arch = "aarch64")]
+            {
+                // Both channels share the same K-weighting coefficients (set_sample_rate builds them alike).
+                // SAFETY: NEON is baseline on aarch64 and every lane performs the same IEEE ops as Biquad::run.
+                unsafe {
+                    use std::arch::aarch64::*;
+                    let xv = vcombine_f64(vdup_n_f64(x0), vdup_n_f64(x1));
+                    let c = self.stage1[0];
+                    let mut z1 = vcombine_f64(vdup_n_f64(c.z1), vdup_n_f64(self.stage1[1].z1));
+                    let mut z2 = vcombine_f64(vdup_n_f64(c.z2), vdup_n_f64(self.stage1[1].z2));
+                    let y1 = vaddq_f64(vmulq_f64(vdupq_n_f64(c.b0), xv), z1);
+                    z1 = vaddq_f64(vsubq_f64(vmulq_f64(vdupq_n_f64(c.b1), xv), vmulq_f64(vdupq_n_f64(c.a1), y1)), z2);
+                    z2 = vsubq_f64(vmulq_f64(vdupq_n_f64(c.b2), xv), vmulq_f64(vdupq_n_f64(c.a2), y1));
+                    self.stage1[0].z1 = vgetq_lane_f64::<0>(z1);
+                    self.stage1[1].z1 = vgetq_lane_f64::<1>(z1);
+                    self.stage1[0].z2 = vgetq_lane_f64::<0>(z2);
+                    self.stage1[1].z2 = vgetq_lane_f64::<1>(z2);
+                    let c = self.stage2[0];
+                    let mut z1 = vcombine_f64(vdup_n_f64(c.z1), vdup_n_f64(self.stage2[1].z1));
+                    let mut z2 = vcombine_f64(vdup_n_f64(c.z2), vdup_n_f64(self.stage2[1].z2));
+                    let y = vaddq_f64(vmulq_f64(vdupq_n_f64(c.b0), y1), z1);
+                    z1 = vaddq_f64(vsubq_f64(vmulq_f64(vdupq_n_f64(c.b1), y1), vmulq_f64(vdupq_n_f64(c.a1), y)), z2);
+                    z2 = vsubq_f64(vmulq_f64(vdupq_n_f64(c.b2), y1), vmulq_f64(vdupq_n_f64(c.a2), y));
+                    self.stage2[0].z1 = vgetq_lane_f64::<0>(z1);
+                    self.stage2[1].z1 = vgetq_lane_f64::<1>(z1);
+                    self.stage2[0].z2 = vgetq_lane_f64::<0>(z2);
+                    self.stage2[1].z2 = vgetq_lane_f64::<1>(z2);
+                    let ya = vgetq_lane_f64::<0>(y);
+                    let yb = vgetq_lane_f64::<1>(y);
+                    let mut e = 0.0;
+                    e += ya * ya;
+                    e += yb * yb;
+                    energy = e;
+                }
+            }
+            #[cfg(not(target_arch = "aarch64"))]
+            {
+                let c1 = self.stage1[0];
+                let c2 = self.stage2[0];
+                let mut a1 = c1.z1;
+                let mut a2 = c1.z2;
+                let mut b1 = self.stage1[1].z1;
+                let mut b2 = self.stage1[1].z2;
+                let y1a = c1.b0 * x0 + a1;
+                a1 = c1.b1 * x0 - c1.a1 * y1a + a2;
+                a2 = c1.b2 * x0 - c1.a2 * y1a;
+                let y1b = c1.b0 * x1 + b1;
+                b1 = c1.b1 * x1 - c1.a1 * y1b + b2;
+                b2 = c1.b2 * x1 - c1.a2 * y1b;
+                self.stage1[0].z1 = a1;
+                self.stage1[0].z2 = a2;
+                self.stage1[1].z1 = b1;
+                self.stage1[1].z2 = b2;
+                let mut a1 = c2.z1;
+                let mut a2 = c2.z2;
+                let mut b1 = self.stage2[1].z1;
+                let mut b2 = self.stage2[1].z2;
+                let ya = c2.b0 * y1a + a1;
+                a1 = c2.b1 * y1a - c2.a1 * ya + a2;
+                a2 = c2.b2 * y1a - c2.a2 * ya;
+                let yb = c2.b0 * y1b + b1;
+                b1 = c2.b1 * y1b - c2.a1 * yb + b2;
+                b2 = c2.b2 * y1b - c2.a2 * yb;
+                self.stage2[0].z1 = a1;
+                self.stage2[0].z2 = a2;
+                self.stage2[1].z1 = b1;
+                self.stage2[1].z2 = b2;
+                let mut e = 0.0;
+                e += ya * ya;
+                e += yb * yb;
+                energy = e;
+            }
+            sample_max = sample_max.max(x0.abs());
+            sample_max = sample_max.max(x1.abs());
+            let h0 = self.tp_hist[0].as_mut_ptr();
+            let h1 = self.tp_hist[1].as_mut_ptr();
+            // SAFETY: tp_pos is kept in 0..12 by new/reset and this function, so these indices fit 24.
+            unsafe {
+                *h0.add(pos) = x0;
+                *h0.add(pos + 12) = x0;
+                *h1.add(pos) = x1;
+                *h1.add(pos + 12) = x1;
+            }
             // Until the filter holds 12 real samples, the zeros before a signal already running
             // (insert, RESET) would read as a step and overshoot by up to 1 dB: use the sample peak.
-            if self.tp_fill < 11 { self.tp_max = self.tp_max.max(input[c].abs()); continue; }
-            for p in 0..4 {
-                let mut acc = 0.0;
-                for k in 0..12 { acc += TP_FIR[k][p] * taps[k]; }
-                self.tp_max = self.tp_max.max(acc.abs());
+            if fill < 11 {
+                tp_max = tp_max.max(x0.abs());
+                tp_max = tp_max.max(x1.abs());
+            } else {
+                #[cfg(target_arch = "aarch64")]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist; TP_FIR has 48 doubles; lane indices 0/1 are valid.
+                    unsafe {
+                        use std::arch::aarch64::*;
+                        // tp_pos < 12, so the shifted offset is zero; it keeps all coefficient loads on one base.
+                        let fir = (TP_FIR.as_ptr() as *const f64).add(pos >> 63);
+                        let mut p0 = h0.add(pos + 1);
+                        let mut p1 = h1.add(pos + 1);
+                        let mut a01 = vdupq_n_f64(0.0);
+                        let mut a23 = vdupq_n_f64(0.0);
+                        let mut b01 = vdupq_n_f64(0.0);
+                        let mut b23 = vdupq_n_f64(0.0);
+                        for k in 0..12 {
+                            let c01 = vld1q_f64(fir.add(k * 4));
+                            let c23 = vld1q_f64(fir.add(k * 4 + 2));
+                            let v0 = vdupq_n_f64(*p0);
+                            let v1 = vdupq_n_f64(*p1);
+                            p0 = p0.add(1);
+                            p1 = p1.add(1);
+                            a01 = vaddq_f64(a01, vmulq_f64(c01, v0));
+                            a23 = vaddq_f64(a23, vmulq_f64(c23, v0));
+                            b01 = vaddq_f64(b01, vmulq_f64(c01, v1));
+                            b23 = vaddq_f64(b23, vmulq_f64(c23, v1));
+                        }
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(a01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(a01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(a23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(a23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(b01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(b01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(b23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(b23).abs());
+                    }
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist.
+                    let (t0, t1) = unsafe { (h0.add(pos + 1), h1.add(pos + 1)) };
+                    let mut acc0 = [0.0f64; 4];
+                    let mut acc1 = [0.0f64; 4];
+                    for k in 0..12 {
+                        let f = TP_FIR[k];
+                        // SAFETY: k is below 12 and each tap buffer holds 12 entries.
+                        let (a, b) = unsafe { (*t0.add(k), *t1.add(k)) };
+                        for p in 0..4 {
+                            acc0[p] += f[p] * a;
+                            acc1[p] += f[p] * b;
+                        }
+                    }
+                    for p in 0..4 { tp_max = tp_max.max(acc0[p].abs()); }
+                    for p in 0..4 { tp_max = tp_max.max(acc1[p].abs()); }
+                }
+            }
+        } else {
+            let mut s1 = self.stage1[0];
+            let mut s2 = self.stage2[0];
+            let y = s2.run(s1.run(x0));
+            self.stage1[0].z1 = s1.z1;
+            self.stage1[0].z2 = s1.z2;
+            self.stage2[0].z1 = s2.z1;
+            self.stage2[0].z2 = s2.z2;
+            let mut e = 0.0;
+            e += y * y;
+            energy = e;
+            sample_max = sample_max.max(x0.abs());
+            let h0 = self.tp_hist[0].as_mut_ptr();
+            // SAFETY: tp_pos is kept in 0..12 by new/reset and this function, so these indices fit 24.
+            unsafe {
+                *h0.add(pos) = x0;
+                *h0.add(pos + 12) = x0;
+            }
+            if fill < 11 {
+                tp_max = tp_max.max(x0.abs());
+            } else {
+                #[cfg(target_arch = "aarch64")]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist; TP_FIR has 48 doubles; lane indices 0/1 are valid.
+                    unsafe {
+                        use std::arch::aarch64::*;
+                        // tp_pos < 12, so the shifted offset is zero; it keeps all coefficient loads on one base.
+                        let fir = (TP_FIR.as_ptr() as *const f64).add(pos >> 63);
+                        let mut p0 = h0.add(pos + 1);
+                        let mut c01 = vdupq_n_f64(0.0);
+                        let mut c23 = vdupq_n_f64(0.0);
+                        for k in 0..12 {
+                            let f01 = vld1q_f64(fir.add(k * 4));
+                            let f23 = vld1q_f64(fir.add(k * 4 + 2));
+                            let a = vdupq_n_f64(*p0);
+                            p0 = p0.add(1);
+                            c01 = vaddq_f64(c01, vmulq_f64(f01, a));
+                            c23 = vaddq_f64(c23, vmulq_f64(f23, a));
+                        }
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(c01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(c01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(c23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(c23).abs());
+                    }
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
+                    // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist.
+                    let t0 = unsafe { h0.add(pos + 1) };
+                    let mut acc = [0.0f64; 4];
+                    for k in 0..12 {
+                        let f = TP_FIR[k];
+                        // SAFETY: k is below 12 and the tap buffer holds 12 entries.
+                        let a = unsafe { *t0.add(k) };
+                        for p in 0..4 { acc[p] += f[p] * a; }
+                    }
+                    for p in 0..4 { tp_max = tp_max.max(acc[p].abs()); }
+                }
             }
         }
-        if self.tp_fill < 11 { self.tp_fill += 1; }
-        self.tp_pos = (self.tp_pos + 1) % 12;
+        if fill < 11 { self.tp_fill = fill + 1; }
+        self.tp_pos = if pos == 11 { 0 } else { pos + 1 };
+        self.tp_max = tp_max;
+        self.sample_max = sample_max;
         self.sub_energy += energy;
         self.samples += 1;
         if self.samples as f64 >= self.edge - 1.0e-9 {
             let n = (self.samples - self.sub_start) as u32;
             self.sub_start = self.samples;
             let e = std::mem::take(&mut self.sub_energy);
-            self.push(e, n);
+            push_slow(self, e, n);
             self.edge = (self.n_sub + 1) as f64 * self.sr / 1000.0;
         }
     }
