@@ -228,10 +228,10 @@ fn stroke_path(
     color: Color,
     scratch: &mut Vec<f32>,
     touched: &mut Vec<(u32, u32)>,
-) {
+) -> Option<(usize, usize, usize, usize)> {
     let n = pts.len();
     if n < 2 {
-        return;
+        return None;
     }
     let margin = 0.05f32;
     let rmax = hw + 0.5 + margin;
@@ -240,7 +240,7 @@ fn stroke_path(
     let (bx0, bx1) = pixel_span(bb[0] - rmax, bb[2] + rmax, width);
     let (by0, by1) = pixel_span(bb[1] - rmax, bb[3] + rmax, height);
     if bx0 >= bx1 || by0 >= by1 {
-        return;
+        return None;
     }
     let bw = bx1 - bx0;
     let bh = by1 - by0;
@@ -249,6 +249,7 @@ fn stroke_path(
         scratch.resize(area, f32::MAX);
     }
     touched.clear();
+    let (mut minx, mut miny, mut maxx, mut maxy) = (usize::MAX, usize::MAX, 0usize, 0usize);
     let seg_count = if closed { n } else { n - 1 };
     for i in 0..seg_count {
         let a = pts[i];
@@ -313,6 +314,10 @@ fn stroke_path(
                 if cur == f32::MAX {
                     scratch[local] = d;
                     touched.push((x as u32, y as u32));
+                    minx = minx.min(x);
+                    maxx = maxx.max(x);
+                    miny = miny.min(y);
+                    maxy = maxy.max(y);
                 } else if d < cur {
                     scratch[local] = d;
                 }
@@ -338,6 +343,11 @@ fn stroke_path(
         blend(&mut pixels[y * width + x], color, cov);
     }
     touched.clear();
+    if minx == usize::MAX {
+        None
+    } else {
+        Some((minx, miny, maxx + 1, maxy + 1))
+    }
 }
 
 fn pen_positions(font: FontId, label: &str, px: f32) -> (Vec<(char, f32)>, f32) {
@@ -536,6 +546,7 @@ pub struct FastRaster {
     scratch: Vec<f32>,
     touched: Vec<(u32, u32)>,
     pts_buf: Vec<Point>,
+    dirty: Vec<(usize, usize, usize, usize)>,
 }
 
 impl FastRaster {
@@ -552,6 +563,7 @@ impl FastRaster {
             scratch: Vec::new(),
             touched: Vec::new(),
             pts_buf: Vec::new(),
+            dirty: Vec::new(),
         }
     }
 
@@ -586,6 +598,19 @@ impl FastRaster {
             self.layer.extend_from_slice(&self.pixels);
             self.layer_for = Some(wanted);
         } else if self.layered {
+            let (w, h) = (self.width, self.height);
+            let area: usize = self.dirty.iter().map(|&(x0, y0, x1, y1)| (x1 - x0) * (y1 - y0)).sum();
+            if area > (w * h) / 2 || self.dirty.len() > 4096 {
+                self.pixels.copy_from_slice(&self.layer);
+            } else {
+                for &(x0, y0, x1, y1) in &self.dirty {
+                    for y in y0..y1 {
+                        let row = y * w;
+                        self.pixels[row + x0..row + x1].copy_from_slice(&self.layer[row + x0..row + x1]);
+                    }
+                }
+            }
+        } else {
             self.pixels.copy_from_slice(&self.layer);
         }
         self.replay(moving, scale);
@@ -604,6 +629,12 @@ impl FastRaster {
         let y0 = ((bb[1].floor() as i64) - 1).max(0) as usize;
         let x1 = (((bb[2].ceil() as i64) + 1).max(0) as usize).min(self.width);
         let y1 = (((bb[3].ceil() as i64) + 1).max(0) as usize).min(self.height);
+        if x1 > x0 && y1 > y0 {
+            self.dirty.push((x0, y0, x1, y1));
+        }
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
         let (ix0, ix1, iy0, iy1) = clip_interior(clips, self.width, self.height);
         for y in y0..y1 {
             let py = y as f32 + 0.5;
@@ -637,6 +668,9 @@ impl FastRaster {
                 return;
             }
             let (px_start, px_end) = (ox + i_start as i64, ox + i_end as i64);
+            let py_start = oy + j_start as i64;
+            let py_end = oy + j_end as i64;
+            self.dirty.push((px_start as usize, py_start as usize, px_end as usize, py_end as usize));
             for j in j_start..j_end {
                 let py_i = oy + j as i64;
                 let py = py_i as f32 + 0.5;
@@ -691,6 +725,9 @@ impl FastRaster {
         let y0 = ((bb[1].floor() as i64) - 1).max(0) as usize;
         let x1 = (((bb[2].ceil() as i64) + 1).max(0) as usize).min(self.width);
         let y1 = (((bb[3].ceil() as i64) + 1).max(0) as usize).min(self.height);
+        if x1 > x0 && y1 > y0 {
+            self.dirty.push((x0, y0, x1, y1));
+        }
         let (ix0, ix1, iy0, iy1) = clip_interior(clips, self.width, self.height);
         for y in y0..y1 {
             let py = y as f32 + 0.5;
@@ -711,6 +748,7 @@ impl FastRaster {
     }
 
     fn replay(&mut self, scene: &Scene, s: f32) {
+        self.dirty.clear();
         let mut clips: Vec<Clip> = Vec::new();
         let mut font = FontId::DEFAULT;
         for cmd in &scene.cmds {
@@ -756,7 +794,7 @@ impl FastRaster {
                     self.pts_buf.clear();
                     self.pts_buf.push(a);
                     self.pts_buf.push(b);
-                    stroke_path(
+                    if let Some(rect) = stroke_path(
                         &mut self.pixels,
                         self.width,
                         self.height,
@@ -767,7 +805,9 @@ impl FastRaster {
                         *color,
                         &mut self.scratch,
                         &mut self.touched,
-                    );
+                    ) {
+                        self.dirty.push(rect);
+                    }
                 }
                 Cmd::FillPoly { pts, top, bottom, diagonal } => {
                     if pts.len() < 3 {
@@ -785,7 +825,7 @@ impl FastRaster {
                     self.pts_buf.clear();
                     self.pts_buf.extend(pts.iter().map(|p| p.mul(s)));
                     let hw = (width * s).max(1.0) * 0.5;
-                    stroke_path(
+                    if let Some(rect) = stroke_path(
                         &mut self.pixels,
                         self.width,
                         self.height,
@@ -796,7 +836,9 @@ impl FastRaster {
                         *color,
                         &mut self.scratch,
                         &mut self.touched,
-                    );
+                    ) {
+                        self.dirty.push(rect);
+                    }
                 }
                 Cmd::StrokeArc { center, radius, from, to, color, width } => {
                     let (c, r) = (center.mul(s), radius * s);
@@ -807,7 +849,7 @@ impl FastRaster {
                         self.pts_buf.push(Point::new(c.x + r * a.cos(), c.y + r * a.sin()));
                     }
                     let hw = (width * s).max(1.0) * 0.5;
-                    stroke_path(
+                    if let Some(rect) = stroke_path(
                         &mut self.pixels,
                         self.width,
                         self.height,
@@ -818,18 +860,35 @@ impl FastRaster {
                         *color,
                         &mut self.scratch,
                         &mut self.touched,
-                    );
+                    ) {
+                        self.dirty.push(rect);
+                    }
                 }
                 Cmd::Text { at, text: label, color, size, center } => {
                     let px = text::quantise(size * s);
                     let (pens, total) = pen_positions(font, label, px);
                     let x0 = if *center { at.x * s - total * 0.5 } else { at.x * s };
                     let baseline = at.y * s + px * text::MIDDLE;
+                    let (mut tx0, mut ty0, mut tx1, mut ty1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
                     for (c, pen) in pens {
                         let g = self.glyphs.get_in(font, c, px);
                         let ox = (x0 + pen).round() as i64 + g.left as i64;
                         let oy = (baseline - g.top as f32).round() as i64;
+                        let (gw, gh) = (g.width as i64, g.height as i64);
+                        if gw > 0 && gh > 0 {
+                            let (gx0, gx1) = (ox.max(0), (ox + gw).min(self.width as i64));
+                            let (gy0, gy1) = (oy.max(0), (oy + gh).min(self.height as i64));
+                            if gx1 > gx0 && gy1 > gy0 {
+                                tx0 = tx0.min(gx0);
+                                tx1 = tx1.max(gx1);
+                                ty0 = ty0.min(gy0);
+                                ty1 = ty1.max(gy1);
+                            }
+                        }
                         blit(&mut self.pixels, self.width, self.height, &clips, g, ox, oy, *color, &self.lift);
+                    }
+                    if tx1 > tx0 && ty1 > ty0 {
+                        self.dirty.push((tx0 as usize, ty0 as usize, tx1 as usize, ty1 as usize));
                     }
                 }
                 Cmd::ClipRound { rect, radius } => {
