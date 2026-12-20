@@ -244,6 +244,7 @@ fn mark_row(bits: &mut [u64], dirty_words: &mut Vec<u32>, words: usize, y: usize
 }
 
 #[inline]
+#[allow(clippy::too_many_arguments)]
 fn segment_row_span(a: Point, vx: f32, vy: f32, len: f64, l2: f32, rmax: f32, py: f32, sx0: usize, sx1: usize, width: usize) -> (usize, usize) {
     if vy != 0.0 && l2 > 0.0 {
         let pyd = py as f64;
@@ -612,6 +613,7 @@ fn blend_img_px_k1(dst: &mut u32, p: u32) {
 }
 
 /// Blends one glyph's coverage with its top-left corner at (`ox`, `oy`), skipping pixels off the buffer.
+#[allow(clippy::too_many_arguments)]
 fn blit(pixels: &mut [u32], width: usize, height: usize, clips: &[Clip], g: &Glyph, ox: i64, oy: i64, col: Color, lift: &[f32; 256]) {
     let (ix0, ix1, iy0, iy1) = clip_interior(clips, width, height);
     let col_luma = luma(col.r(), col.g(), col.b());
@@ -696,7 +698,7 @@ impl FastRaster {
             self.width = w;
             self.height = h;
             self.pixels = vec![0; w * h];
-            self.words = (w + 63) / 64;
+            self.words = w.div_ceil(64);
             self.dirty = vec![0; h * self.words];
             self.dirty_words.clear();
         }
@@ -713,36 +715,17 @@ impl FastRaster {
             self.layer_for = Some(wanted);
         } else if self.layered {
             let (w, h) = (self.width, self.height);
-            let marked: usize = self
-                .dirty_words
-                .iter()
-                .map(|&p| {
-                    let y = (p >> 16) as usize;
-                    let wi = (p & 0xffff) as usize;
-                    self.dirty[y * self.words + wi].count_ones() as usize
-                })
-                .sum();
-            if marked * 2 > h * self.words {
+            if self.dirty_words.len() * 2 > h * self.words {
                 self.pixels.copy_from_slice(&self.layer);
             } else {
                 for &packed in &self.dirty_words {
                     let y = (packed >> 16) as usize;
                     let wi = (packed & 0xffff) as usize;
                     let row = y * w;
-                    let mut word = self.dirty[y * self.words + wi];
-                    while word != 0 {
-                        let start = word.trailing_zeros() as usize;
-                        let len = (!(word >> start)).trailing_zeros() as usize;
-                        let x0 = (wi << 6) + start;
-                        let x1 = (x0 + len).min(w);
-                        if x1 > x0 {
-                            self.pixels[row + x0..row + x1].copy_from_slice(&self.layer[row + x0..row + x1]);
-                        }
-                        if start + len >= 64 {
-                            word = 0;
-                        } else {
-                            word &= !(((1u64 << len) - 1) << start);
-                        }
+                    let x0 = wi << 6;
+                    let x1 = (x0 + 64).min(w);
+                    if x1 > x0 {
+                        self.pixels[row + x0..row + x1].copy_from_slice(&self.layer[row + x0..row + x1]);
                     }
                 }
             }
@@ -788,6 +771,7 @@ impl FastRaster {
         }
     }
 
+    #[allow(clippy::needless_range_loop)]
     fn image(&mut self, clips: &[Clip], img: &Image, dest: Rect, opacity: f32, s: f32) {
         let op = opacity.clamp(0.0, 1.0);
         let (x, y, w, h) = (dest.x * s, dest.y * s, dest.w * s, dest.h * s);
@@ -840,7 +824,17 @@ impl FastRaster {
                     let mut k0 = 0usize;
                     while k0 + 8 <= src.len() {
                         let c = &src[k0..k0 + 8];
-                        if (c[0] | c[1] | c[2] | c[3] | c[4] | c[5] | c[6] | c[7]) != 0 {
+                        let or = c[0] | c[1] | c[2] | c[3] | c[4] | c[5] | c[6] | c[7];
+                        if or != 0 {
+                            if ((c[0] & c[1] & c[2] & c[3] & c[4] & c[5] & c[6] & c[7]) >> 24) == 255 {
+                                for j in 0..8 {
+                                    dsts[k0 + j] = c[j] & 0x00ff_ffff;
+                                }
+                                row_lo = row_lo.min(ilo + k0);
+                                row_hi = row_hi.max(ilo + k0 + 8);
+                                k0 += 8;
+                                continue;
+                            }
                             for j in 0..8 {
                                 let p = c[j];
                                 if p != 0 {
