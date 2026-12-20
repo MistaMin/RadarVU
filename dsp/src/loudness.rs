@@ -222,29 +222,137 @@ impl Loudness {
 
     /// One frame. With `stereo` false only `l` is measured (a mono input, weight 1).
     pub fn process(&mut self, l: f32, r: f32, stereo: bool) {
-        let channels = if stereo { 2 } else { 1 };
-        let input = [l as f64, r as f64];
-        let mut energy = 0.0;
-        for c in 0..channels {
-            let y = self.stage2[c].run(self.stage1[c].run(input[c]));
-            energy += y * y;
-            self.sample_max = self.sample_max.max(input[c].abs());
-            // True peak: the four interpolated phases of the unweighted signal.
-            let h = &mut self.tp_hist[c];
-            h[self.tp_pos] = input[c];
-            h[self.tp_pos + 12] = input[c];
-            let taps = &h[self.tp_pos + 1..self.tp_pos + 13];
+        let x0 = l as f64;
+        let pos = self.tp_pos;
+        let fill = self.tp_fill;
+        let mut tp_max = self.tp_max;
+        let mut sample_max = self.sample_max;
+        let energy;
+        if stereo {
+            let x1 = r as f64;
+            let mut s1a = self.stage1[0];
+            let mut s2a = self.stage2[0];
+            let mut s1b = self.stage1[1];
+            let mut s2b = self.stage2[1];
+            let ya = s2a.run(s1a.run(x0));
+            let yb = s2b.run(s1b.run(x1));
+            self.stage1[0].z1 = s1a.z1;
+            self.stage1[0].z2 = s1a.z2;
+            self.stage2[0].z1 = s2a.z1;
+            self.stage2[0].z2 = s2a.z2;
+            self.stage1[1].z1 = s1b.z1;
+            self.stage1[1].z2 = s1b.z2;
+            self.stage2[1].z1 = s2b.z1;
+            self.stage2[1].z2 = s2b.z2;
+            let mut e = 0.0;
+            e += ya * ya;
+            e += yb * yb;
+            energy = e;
+            sample_max = sample_max.max(x0.abs());
+            sample_max = sample_max.max(x1.abs());
+            {
+                let h = &mut self.tp_hist[0];
+                h[pos] = x0;
+                h[pos + 12] = x0;
+            }
+            {
+                let h = &mut self.tp_hist[1];
+                h[pos] = x1;
+                h[pos + 12] = x1;
+            }
             // Until the filter holds 12 real samples, the zeros before a signal already running
             // (insert, RESET) would read as a step and overshoot by up to 1 dB: use the sample peak.
-            if self.tp_fill < 11 { self.tp_max = self.tp_max.max(input[c].abs()); continue; }
-            for p in 0..4 {
-                let mut acc = 0.0;
-                for k in 0..12 { acc += TP_FIR[k][p] * taps[k]; }
-                self.tp_max = self.tp_max.max(acc.abs());
+            if fill < 11 {
+                tp_max = tp_max.max(x0.abs());
+                tp_max = tp_max.max(x1.abs());
+            } else {
+                #[cfg(target_arch = "aarch64")]
+                {
+                    let t0 = &self.tp_hist[0][pos + 1..pos + 13];
+                    let t1 = &self.tp_hist[1][pos + 1..pos + 13];
+                    // SAFETY: both slices are 12 taps and TP_FIR has 48 doubles; lane indices 0/1 are valid.
+                    unsafe {
+                        use std::arch::aarch64::*;
+                        let fir = TP_FIR.as_ptr() as *const f64;
+                        let p0 = t0.as_ptr();
+                        let p1 = t1.as_ptr();
+                        let mut a01 = vdupq_n_f64(0.0);
+                        let mut a23 = vdupq_n_f64(0.0);
+                        let mut b01 = vdupq_n_f64(0.0);
+                        let mut b23 = vdupq_n_f64(0.0);
+                        for k in 0..12 {
+                            let c01 = vld1q_f64(fir.add(k * 4));
+                            let c23 = vld1q_f64(fir.add(k * 4 + 2));
+                            let v0 = vdupq_n_f64(*p0.add(k));
+                            let v1 = vdupq_n_f64(*p1.add(k));
+                            a01 = vaddq_f64(a01, vmulq_f64(c01, v0));
+                            a23 = vaddq_f64(a23, vmulq_f64(c23, v0));
+                            b01 = vaddq_f64(b01, vmulq_f64(c01, v1));
+                            b23 = vaddq_f64(b23, vmulq_f64(c23, v1));
+                        }
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(a01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(a01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(a23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(a23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(b01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(b01).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<0>(b23).abs());
+                        tp_max = tp_max.max(vgetq_lane_f64::<1>(b23).abs());
+                    }
+                }
+                #[cfg(not(target_arch = "aarch64"))]
+                {
+                    let t0 = &self.tp_hist[0][pos + 1..pos + 13];
+                    let t1 = &self.tp_hist[1][pos + 1..pos + 13];
+                    let mut acc0 = [0.0f64; 4];
+                    let mut acc1 = [0.0f64; 4];
+                    for k in 0..12 {
+                        let f = TP_FIR[k];
+                        let a = t0[k];
+                        let b = t1[k];
+                        for p in 0..4 {
+                            acc0[p] += f[p] * a;
+                            acc1[p] += f[p] * b;
+                        }
+                    }
+                    for p in 0..4 { tp_max = tp_max.max(acc0[p].abs()); }
+                    for p in 0..4 { tp_max = tp_max.max(acc1[p].abs()); }
+                }
+            }
+        } else {
+            let mut s1 = self.stage1[0];
+            let mut s2 = self.stage2[0];
+            let y = s2.run(s1.run(x0));
+            self.stage1[0].z1 = s1.z1;
+            self.stage1[0].z2 = s1.z2;
+            self.stage2[0].z1 = s2.z1;
+            self.stage2[0].z2 = s2.z2;
+            let mut e = 0.0;
+            e += y * y;
+            energy = e;
+            sample_max = sample_max.max(x0.abs());
+            {
+                let h = &mut self.tp_hist[0];
+                h[pos] = x0;
+                h[pos + 12] = x0;
+            }
+            if fill < 11 {
+                tp_max = tp_max.max(x0.abs());
+            } else {
+                let t0 = &self.tp_hist[0][pos + 1..pos + 13];
+                let mut acc = [0.0f64; 4];
+                for k in 0..12 {
+                    let f = TP_FIR[k];
+                    let a = t0[k];
+                    for p in 0..4 { acc[p] += f[p] * a; }
+                }
+                for p in 0..4 { tp_max = tp_max.max(acc[p].abs()); }
             }
         }
-        if self.tp_fill < 11 { self.tp_fill += 1; }
-        self.tp_pos = (self.tp_pos + 1) % 12;
+        if fill < 11 { self.tp_fill = fill + 1; }
+        self.tp_pos = (pos + 1) % 12;
+        self.tp_max = tp_max;
+        self.sample_max = sample_max;
         self.sub_energy += energy;
         self.samples += 1;
         if self.samples as f64 >= self.edge - 1.0e-9 {
