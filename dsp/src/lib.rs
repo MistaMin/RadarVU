@@ -927,19 +927,36 @@ fn paint_trail(s: &mut Scene, m: &mut Meter, density: f32) {
         let (image, dest) = trail_fill(m, density);
         s.image(&Arc::new(image), dest, 1.0);
     }
-    let point = |k: usize| {
-        let i = (m.history_idx + k) % m.history_len;
-        let angle = m.history_angle(k);
-        let radius = extra::position(m.kind, m.history[i]) * SCOPE_R;
-        Point::new(SCOPE_CX + radius * angle.cos(), SCOPE_CY - radius * angle.sin())
-    };
+    // history_angle(k) is sweep_angle() - (history_acc / window) as f32 * TAU - its own k term.
+    // The first two terms are frame-constant, so they are computed once here with the same f32
+    // operations history_angle performs; every point below is then bit-identical to history_angle(k).
+    let base = m.sweep_angle() - (m.history_acc / m.window as f64) as f32 * std::f32::consts::TAU;
+    let len = m.history_len;
+    let len_f = len as f32;
+    let mut i = m.history_idx % len;
+    let mut shared = None;
     // Keep a crisp contour visible with either fill setting. Each short run has its own alpha
     // (older is fainter), with one shared endpoint so there are no gaps between runs. Short runs
     // also keep each one's box small, which is what the rasteriser's cost follows.
-    for start in (0..m.history_len - 1).step_by(MAX_POINTS - 1) {
-        let end = (start + MAX_POINTS - 1).min(m.history_len - 1);
-        let seg = (start..=end).map(point).collect();
-        let alpha = 0.15 + 0.8 * end as f32 / (m.history_len - 1) as f32;
+    for start in (0..len - 1).step_by(MAX_POINTS - 1) {
+        let end = (start + MAX_POINTS - 1).min(len - 1);
+        let mut seg = Vec::with_capacity(end - start + 1);
+        // Every run after the first opens with the previous run's shared endpoint.
+        if let Some(pt) = shared.take() {
+            seg.push(pt);
+        }
+        for k in start + seg.len()..=end {
+            let angle = base - (len - 1 - k) as f32 * std::f32::consts::TAU / len_f;
+            let radius = extra::position(m.kind, m.history[i]) * SCOPE_R;
+            let pt = Point::new(SCOPE_CX + radius * angle.cos(), SCOPE_CY - radius * angle.sin());
+            seg.push(pt);
+            shared = Some(pt);
+            i += 1;
+            if i == len {
+                i = 0;
+            }
+        }
+        let alpha = 0.15 + 0.8 * end as f32 / (len - 1) as f32;
         s.stroke_poly(seg, p.phosphor.with_alpha(alpha), 1.2, false);
     }
 }
@@ -980,14 +997,28 @@ fn paint_gonio(still: &mut Scene, s: &mut Scene, m: &Meter) {
     const CHUNKS: usize = 32;
     const RUN: usize = 2;
     let per = TRACE / CHUNKS;
+    // The alpha depends only on start / per; compute the 32 distinct values once, bit-identically.
+    let alphas: [f32; CHUNKS] =
+        std::array::from_fn(|c| 0.25 + 0.6 * (c as f32 / (CHUNKS - 1) as f32));
     let at = |k: usize| {
         let [l, rr] = m.trace[(m.trace_idx + k) % TRACE];
         Point::new(cx + (l + rr) * 0.7071 * r * 0.82, cy - (l - rr) * 0.7071 * r * 0.82)
     };
+    let mut shared = None;
     for start in (0..TRACE - 1).step_by(RUN) {
         let end = (start + RUN).min(TRACE - 1);
-        let alpha = 0.25 + 0.6 * ((start / per) as f32 / (CHUNKS - 1) as f32);
-        s.stroke_poly((start..=end).map(at).collect(), p.phosphor.with_alpha(alpha), 1.2, false);
+        let mut seg = Vec::with_capacity(end - start + 1);
+        // Every run after the first opens with the previous run's shared endpoint.
+        if let Some(pt) = shared.take() {
+            seg.push(pt);
+        }
+        for k in start + seg.len()..=end {
+            let pt = at(k);
+            seg.push(pt);
+            shared = Some(pt);
+        }
+        let alpha = alphas[start / per];
+        s.stroke_poly(seg, p.phosphor.with_alpha(alpha), 1.2, false);
     }
 }
 
