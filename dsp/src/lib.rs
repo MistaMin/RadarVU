@@ -587,36 +587,111 @@ impl Meter {
     fn feed(&mut self, samples: &[f32], ch: usize) {
         self.scratch.clear();
         let frames = samples.len() / ch;
+        // Hoisted chunk-invariant locals: the loudness and ballistic calls do not change them.
+        let sr = self.sample_rate as f64;
+        let history_step = self.history_step;
+        let history_len = self.history_len;
+        let trace_dec = self.trace_dec;
+        let cap = self.scratch.capacity();
+        let mut history_acc = self.history_acc;
+        let mut history_idx = self.history_idx;
+        let mut elapsed_frames = self.elapsed_frames;
+        let mut trace_dec_ct = self.trace_dec_ct;
+        let mut trace_idx = self.trace_idx;
         let mut offset = 0;
         while offset < frames {
             // Advance both detectors only as far as the next history timestamp. Sampling after
             // an entire host block repeated its final reading when the block spanned several bins.
-            let until_capture = ((self.history_step - self.history_acc) * self.sample_rate as f64 - 1.0e-7)
+            let until_capture = ((history_step - history_acc) * sr - 1.0e-7)
                 .ceil().max(1.0) as usize;
             let n = until_capture.min(frames - offset);
             let chunk = &samples[offset * ch..(offset + n) * ch];
             self.loud.process_interleaved(chunk, ch);
             self.meter_process(chunk, ch);
-            for frame in chunk.chunks_exact(ch) {
-                let l = frame[0];
-                let r = if ch > 1 { frame[1] } else { l };
-                if self.scratch.len() < self.scratch.capacity() { self.scratch.push(0.5 * (l + r)); } // mono mix for the spectrum ring
-                self.trace_dec_ct += 1;
-                if self.trace_dec_ct >= self.trace_dec {
-                    self.trace_dec_ct = 0;
-                    self.trace[self.trace_idx] = [l, r];
-                    self.trace_idx = (self.trace_idx + 1) % TRACE;
+            // Write the mono mix straight into the spare capacity: the per-frame length guard is
+            // just the first `take` frames of this chunk.
+            let len = self.scratch.len();
+            let take = n.min(cap - len);
+            {
+                let dst = self.scratch.spare_capacity_mut();
+                let trace = &mut self.trace;
+                if ch == 2 {
+                    let (pairs, _) = chunk.as_chunks::<2>();
+                    if take == n {
+                        for (j, &[l, r]) in pairs.iter().enumerate() {
+                            dst[j].write(0.5 * (l + r)); // mono mix for the spectrum ring
+                            trace_dec_ct += 1;
+                            if trace_dec_ct >= trace_dec {
+                                trace_dec_ct = 0;
+                                trace[trace_idx] = [l, r];
+                                trace_idx = (trace_idx + 1) % TRACE;
+                            }
+                        }
+                    } else {
+                        for (j, &[l, r]) in pairs.iter().enumerate() {
+                            if j < take { dst[j].write(0.5 * (l + r)); }
+                            trace_dec_ct += 1;
+                            if trace_dec_ct >= trace_dec {
+                                trace_dec_ct = 0;
+                                trace[trace_idx] = [l, r];
+                                trace_idx = (trace_idx + 1) % TRACE;
+                            }
+                        }
+                    }
+                } else if ch == 1 {
+                    if take == n {
+                        for (j, &l) in chunk.iter().enumerate() {
+                            dst[j].write(0.5 * (l + l));
+                            trace_dec_ct += 1;
+                            if trace_dec_ct >= trace_dec {
+                                trace_dec_ct = 0;
+                                trace[trace_idx] = [l, l];
+                                trace_idx = (trace_idx + 1) % TRACE;
+                            }
+                        }
+                    } else {
+                        for (j, &l) in chunk.iter().enumerate() {
+                            if j < take { dst[j].write(0.5 * (l + l)); }
+                            trace_dec_ct += 1;
+                            if trace_dec_ct >= trace_dec {
+                                trace_dec_ct = 0;
+                                trace[trace_idx] = [l, l];
+                                trace_idx = (trace_idx + 1) % TRACE;
+                            }
+                        }
+                    }
+                } else {
+                    for (j, frame) in chunk.chunks_exact(ch).enumerate() {
+                        let l = frame[0];
+                        let r = frame[1];
+                        if j < take { dst[j].write(0.5 * (l + r)); }
+                        trace_dec_ct += 1;
+                        if trace_dec_ct >= trace_dec {
+                            trace_dec_ct = 0;
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                        }
+                    }
                 }
             }
-            self.elapsed_frames += n as u64;
-            self.history_acc += n as f64 / self.sample_rate as f64;
-            if self.history_acc + 1.0e-12 >= self.history_step {
-                self.history_acc = (self.history_acc - self.history_step).max(0.0);
-                self.history[self.history_idx] = self.radar_reading();
-                self.history_idx = (self.history_idx + 1) % self.history_len;
+            if take > 0 {
+                // SAFETY: `take` values at the tail of `scratch` were just written through `dst`.
+                unsafe { self.scratch.set_len(len + take) };
+            }
+            elapsed_frames += n as u64;
+            history_acc += n as f64 / sr;
+            if history_acc + 1.0e-12 >= history_step {
+                history_acc = (history_acc - history_step).max(0.0);
+                self.history[history_idx] = self.radar_reading();
+                history_idx = (history_idx + 1) % history_len;
             }
             offset += n;
         }
+        self.elapsed_frames = elapsed_frames;
+        self.history_acc = history_acc;
+        self.history_idx = history_idx;
+        self.trace_dec_ct = trace_dec_ct;
+        self.trace_idx = trace_idx;
         self.spectrum_ring.push(&[self.scratch.as_slice()]);
     }
 
