@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/Users/marcosdeida/.agents/skills/plugin-daw-test/scripts/og9_qa.py", line 295, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/Users/marcosdeida/.agents/skills/plugin-daw-test/scripts/og9_qa.py", line 291, in main
+    return suite(args)
+  File "/Users/marcosdeida/.agents/skills/plugin-daw-test/scripts/og9_qa.py", line 235, in suite
+    code = rq.suite(args)
+  File "/Users/marcosdeida/.agents/skills/plugin-daw-test/scripts/reaper_qa.py", line 437, in suite
+    info = b.call("add_fx", name=args.fx)
+  File "/Users/marcosdeida/.agents/skills/plugin-daw-test/scripts/og9_qa.py", line 205, in call
+    return super().call(cmd, timeout=timeout, **args)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/marcosdeida/.agents/skills/plugin-daw-test/scripts/reaper_qa.py", line 102, in call
+    raise TimeoutError("REAPER did not answer '%s' within %ds (modal dialog open? crashed?)" % (cmd, timeout))
+TimeoutError: REAPER did not answer 'add_fx' within 120s (modal dialog open? crashed?)

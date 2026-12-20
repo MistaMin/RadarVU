@@ -1,0 +1,124 @@
+BENCH meta checkout=/Volumes/Developer/OpenGrid/RadarVU key=78a795ae1de4 host=aarch64-apple-darwin opt-level=3 codegen-units=1 lto=thin rustflags=unset load={ 24.69 22.49 23.50 }
+BENCH meta runs=21 audio_s=1 signal=pink-20 view_size=10096
+BENCH dsp plugin.process meter=vu sr=44100 block=64 ch=1 median_ms=0.8525 min_ms=0.8469 max_ms=1.1774 runs=21 xrt=1173.0
+BENCH dsp plugin.process meter=vu sr=44100 block=64 ch=2 median_ms=1.1247 min_ms=1.0831 max_ms=1.1409 runs=21 xrt=889.2
+BENCH dsp plugin.process meter=vu sr=44100 block=512 ch=1 median_ms=0.8249 min_ms=0.8208 max_ms=0.9793 runs=21 xrt=1212.3
+BENCH dsp plugin.process meter=vu sr=44100 block=512 ch=2 median_ms=1.0954 min_ms=1.0928 max_ms=1.1226 runs=21 xrt=912.9
+BENCH dsp plugin.process meter=vu sr=48000 block=64 ch=1 median_ms=0.9225 min_ms=0.9177 max_ms=0.9633 runs=21 xrt=1084.1
+BENCH dsp plugin.process meter=vu sr=48000 block=64 ch=2 median_ms=1.2270 min_ms=1.2146 max_ms=1.2602 runs=21 xrt=815.0
+BENCH dsp plugin.process meter=vu sr=48000 block=512 ch=1 median_ms=0.8993 min_ms=0.8960 max_ms=0.9050 runs=21 xrt=1111.9
+BENCH dsp plugin.process meter=vu sr=48000 block=512 ch=2 median_ms=1.1925 min_ms=1.1842 max_ms=1.2370 runs=21 xrt=838.6
+BENCH dsp plugin.process meter=vu sr=96000 block=64 ch=1 median_ms=1.8040 min_ms=1.7544 max_ms=2.3077 runs=21 xrt=554.3
+BENCH dsp plugin.process meter=vu sr=96000 block=64 ch=2 median_ms=2.4040 min_ms=2.3936 max_ms=2.4671 runs=21 xrt=416.0
+BENCH dsp plugin.process meter=vu sr=96000 block=512 ch=1 median_ms=1.7686 min_ms=1.7148 max_ms=1.9896 runs=21 xrt=565.4
+BENCH dsp plugin.process meter=vu sr=96000 block=512 ch=2 median_ms=2.3478 min_ms=2.2878 max_ms=2.4000 runs=21 xrt=425.9
+BENCH dsp plugin.process meter=vu sr=192000 block=64 ch=1 median_ms=3.5633 min_ms=3.4631 max_ms=3.8142 runs=21 xrt=280.6
+BENCH dsp plugin.process meter=vu sr=192000 block=64 ch=2 median_ms=4.7559 min_ms=4.7202 max_ms=4.8328 runs=21 xrt=210.3
+BENCH dsp plugin.process meter=vu sr=192000 block=512 ch=1 median_ms=3.4974 min_ms=3.4424 max_ms=3.6125 runs=21 xrt=285.9
+BENCH dsp plugin.process meter=vu sr=192000 block=512 ch=2 median_ms=4.6786 min_ms=4.6652 max_ms=5.0959 runs=21 xrt=213.7
+BENCH dsp plugin.process meter=bbc sr=44100 block=64 ch=1 median_ms=0.8468 min_ms=0.8405 max_ms=1.0048 runs=21 xrt=1180.9
+BENCH dsp plugin.process meter=bbc sr=44100 block=64 ch=2 median_ms=1.1325 min_ms=1.1230 max_ms=1.1673 runs=21 xrt=883.0
+BENCH dsp plugin.process meter=bbc sr=44100 block=512 ch=1 median_ms=0.8276 min_ms=0.8237 max_ms=0.8349 runs=21 xrt=1208.3
+BENCH dsp plugin.process meter=bbc sr=44100 block=512 ch=2 median_ms=1.1003 min_ms=1.0657 max_ms=1.1081 runs=21 xrt=908.8
+BENCH dsp plugin.process meter=bbc sr=48000 block=64 ch=1 median_ms=0.9078 min_ms=0.8867 max_ms=0.9200 runs=21 xrt=1101.6
+BENCH dsp plugin.process meter=bbc sr=48000 block=64 ch=2 median_ms=1.1925 min_ms=1.1778 max_ms=1.2310 runs=21 xrt=838.6
+BENCH dsp plugin.process meter=bbc sr=48000 block=512 ch=1 median_ms=0.9005 min_ms=0.8949 max_ms=0.9123 runs=21 xrt=1110.5
+BENCH dsp plugin.process meter=bbc sr=48000 block=512 ch=2 median_ms=1.1864 min_ms=1.1718 max_ms=1.1941 runs=21 xrt=842.9
+BENCH dsp plugin.process meter=bbc sr=96000 block=64 ch=1 median_ms=1.7885 min_ms=1.7158 max_ms=1.8095 runs=21 xrt=559.1
+BENCH dsp plugin.process meter=bbc sr=96000 block=64 ch=2 median_ms=2.3823 min_ms=2.3244 max_ms=2.4323 runs=21 xrt=419.8
+BENCH dsp plugin.process meter=bbc sr=96000 block=512 ch=1 median_ms=1.7655 min_ms=1.7111 max_ms=1.8643 runs=21 xrt=566.4
+BENCH dsp plugin.process meter=bbc sr=96000 block=512 ch=2 median_ms=2.3638 min_ms=2.3234 max_ms=2.4174 runs=21 xrt=423.0
+BENCH dsp plugin.process meter=bbc sr=192000 block=64 ch=1 median_ms=3.5010 min_ms=3.4404 max_ms=3.5508 runs=21 xrt=285.6
+BENCH dsp plugin.process meter=bbc sr=192000 block=64 ch=2 median_ms=4.7229 min_ms=4.6093 max_ms=4.7887 runs=21 xrt=211.7
+BENCH dsp plugin.process meter=bbc sr=192000 block=512 ch=1 median_ms=3.4468 min_ms=3.3946 max_ms=3.5051 runs=21 xrt=290.1
+BENCH dsp plugin.process meter=bbc sr=192000 block=512 ch=2 median_ms=4.6688 min_ms=4.5315 max_ms=4.7079 runs=21 xrt=214.2
+BENCH dsp plugin.process meter=ebu sr=44100 block=64 ch=1 median_ms=0.8495 min_ms=0.8415 max_ms=0.8708 runs=21 xrt=1177.2
+BENCH dsp plugin.process meter=ebu sr=44100 block=64 ch=2 median_ms=1.2778 min_ms=1.2748 max_ms=1.3256 runs=21 xrt=782.6
+BENCH dsp plugin.process meter=ebu sr=44100 block=512 ch=1 median_ms=0.8278 min_ms=0.8239 max_ms=0.8527 runs=21 xrt=1208.0
+BENCH dsp plugin.process meter=ebu sr=44100 block=512 ch=2 median_ms=1.2360 min_ms=1.2332 max_ms=1.2416 runs=21 xrt=809.1
+BENCH dsp plugin.process meter=ebu sr=48000 block=64 ch=1 median_ms=0.9177 min_ms=0.9131 max_ms=0.9287 runs=21 xrt=1089.7
+BENCH dsp plugin.process meter=ebu sr=48000 block=64 ch=2 median_ms=1.3882 min_ms=1.3806 max_ms=1.4055 runs=21 xrt=720.4
+BENCH dsp plugin.process meter=ebu sr=48000 block=512 ch=1 median_ms=0.8950 min_ms=0.8917 max_ms=0.9515 runs=21 xrt=1117.3
+BENCH dsp plugin.process meter=ebu sr=48000 block=512 ch=2 median_ms=1.3440 min_ms=1.3394 max_ms=1.3543 runs=21 xrt=744.0
+BENCH dsp plugin.process meter=ebu sr=96000 block=64 ch=1 median_ms=1.7960 min_ms=1.7881 max_ms=1.8580 runs=21 xrt=556.8
+BENCH dsp plugin.process meter=ebu sr=96000 block=64 ch=2 median_ms=2.7304 min_ms=2.7212 max_ms=2.9916 runs=21 xrt=366.2
+BENCH dsp plugin.process meter=ebu sr=96000 block=512 ch=1 median_ms=1.7664 min_ms=1.7147 max_ms=1.7735 runs=21 xrt=566.1
+BENCH dsp plugin.process meter=ebu sr=96000 block=512 ch=2 median_ms=2.6572 min_ms=2.5892 max_ms=2.6736 runs=21 xrt=376.3
+BENCH dsp plugin.process meter=ebu sr=192000 block=64 ch=1 median_ms=3.5289 min_ms=3.4446 max_ms=3.5832 runs=21 xrt=283.4
+BENCH dsp plugin.process meter=ebu sr=192000 block=64 ch=2 median_ms=5.3790 min_ms=5.2926 max_ms=5.4906 runs=21 xrt=185.9
+BENCH dsp plugin.process meter=ebu sr=192000 block=512 ch=1 median_ms=3.4903 min_ms=3.3880 max_ms=3.5873 runs=21 xrt=286.5
+BENCH dsp plugin.process meter=ebu sr=192000 block=512 ch=2 median_ms=5.1983 min_ms=5.1250 max_ms=5.3115 runs=21 xrt=192.4
+BENCH dsp plugin.process meter=loudness sr=44100 block=64 ch=1 median_ms=0.8481 min_ms=0.8191 max_ms=0.8597 runs=21 xrt=1179.1
+BENCH dsp plugin.process meter=loudness sr=44100 block=64 ch=2 median_ms=1.1186 min_ms=1.0860 max_ms=1.1410 runs=21 xrt=894.0
+BENCH dsp plugin.process meter=loudness sr=44100 block=512 ch=1 median_ms=0.8025 min_ms=0.7917 max_ms=0.8232 runs=21 xrt=1246.1
+BENCH dsp plugin.process meter=loudness sr=44100 block=512 ch=2 median_ms=1.0903 min_ms=1.0573 max_ms=1.1281 runs=21 xrt=917.2
+BENCH dsp plugin.process meter=loudness sr=48000 block=64 ch=1 median_ms=0.9027 min_ms=0.8846 max_ms=0.9164 runs=21 xrt=1107.8
+BENCH dsp plugin.process meter=loudness sr=48000 block=64 ch=2 median_ms=1.1825 min_ms=1.1753 max_ms=1.2152 runs=21 xrt=845.6
+BENCH dsp plugin.process meter=loudness sr=48000 block=512 ch=1 median_ms=0.8904 min_ms=0.8618 max_ms=0.9007 runs=21 xrt=1123.1
+BENCH dsp plugin.process meter=loudness sr=48000 block=512 ch=2 median_ms=1.1555 min_ms=1.1494 max_ms=1.1960 runs=21 xrt=865.5
+BENCH dsp plugin.process meter=loudness sr=96000 block=64 ch=1 median_ms=1.7679 min_ms=1.7385 max_ms=1.8168 runs=21 xrt=565.6
+BENCH dsp plugin.process meter=loudness sr=96000 block=64 ch=2 median_ms=2.3277 min_ms=2.3077 max_ms=2.3696 runs=21 xrt=429.6
+BENCH dsp plugin.process meter=loudness sr=96000 block=512 ch=1 median_ms=1.7200 min_ms=1.7071 max_ms=1.7624 runs=21 xrt=581.4
+BENCH dsp plugin.process meter=loudness sr=96000 block=512 ch=2 median_ms=2.3418 min_ms=2.2847 max_ms=2.3679 runs=21 xrt=427.0
+BENCH dsp plugin.process meter=loudness sr=192000 block=64 ch=1 median_ms=3.4879 min_ms=3.4103 max_ms=3.5432 runs=21 xrt=286.7
+BENCH dsp plugin.process meter=loudness sr=192000 block=64 ch=2 median_ms=4.7229 min_ms=4.7117 max_ms=4.7918 runs=21 xrt=211.7
+BENCH dsp plugin.process meter=loudness sr=192000 block=512 ch=1 median_ms=3.4900 min_ms=3.4802 max_ms=3.5065 runs=21 xrt=286.5
+BENCH dsp plugin.process meter=loudness sr=192000 block=512 ch=2 median_ms=4.6613 min_ms=4.6578 max_ms=6.8068 runs=21 xrt=214.5
+BENCH dsp plugin.process-spectrum meter=loudness sr=48000 block=512 ch=2 median_ms=1.1832 min_ms=1.1815 max_ms=1.1891 runs=21
+BENCH dsp meter.process meter=vu sr=48000 block=512 ch=2 median_ms=1.1688 min_ms=1.1659 max_ms=7.8234 runs=21
+BENCH dsp meter.view-x1000 meter=vu median_ms=0.2698 min_ms=0.2628 max_ms=0.2750 runs=21
+BENCH dsp meter.process meter=loudness sr=48000 block=512 ch=2 median_ms=1.1664 min_ms=1.1647 max_ms=1.2525 runs=21
+BENCH dsp meter.view-x1000 meter=loudness median_ms=0.2726 min_ms=0.2709 max_ms=0.2732 runs=21
+BENCH dsp loudness.process_interleaved sr=48000 block=512 ch=2 median_ms=0.7522 min_ms=0.7517 max_ms=0.7550 runs=21
+BENCH gui render page=radar skin=0 scale=1 median_ms=0.5585 min_ms=0.5185 max_ms=0.6433 runs=30 worst_ms=0.6433 tick_median_ms=0.0024
+BENCH gui render page=radar skin=0 scale=2 median_ms=1.4127 min_ms=1.3087 max_ms=3.7449 runs=30 worst_ms=3.7449 tick_median_ms=0.0025
+BENCH gui render page=radar skin=1 scale=1 median_ms=0.5819 min_ms=0.5250 max_ms=0.9691 runs=30 worst_ms=0.9691 tick_median_ms=0.0025
+BENCH gui render page=radar skin=1 scale=2 median_ms=1.5534 min_ms=1.3700 max_ms=2.4339 runs=30 worst_ms=2.4339 tick_median_ms=0.0025
+BENCH gui render page=radar skin=2 scale=1 median_ms=0.6037 min_ms=0.5502 max_ms=2.1820 runs=30 worst_ms=2.1820 tick_median_ms=0.0025
+BENCH gui render page=radar skin=2 scale=2 median_ms=1.6028 min_ms=1.3635 max_ms=2.0548 runs=30 worst_ms=2.0548 tick_median_ms=0.0025
+BENCH gui render page=radar skin=3 scale=1 median_ms=0.6790 min_ms=0.5457 max_ms=1.7103 runs=30 worst_ms=1.7103 tick_median_ms=0.0025
+BENCH gui render page=radar skin=3 scale=2 median_ms=1.7085 min_ms=1.3484 max_ms=6.8186 runs=30 worst_ms=6.8186 tick_median_ms=0.0025
+BENCH gui render page=radar skin=4 scale=1 median_ms=0.6003 min_ms=0.5151 max_ms=1.0408 runs=30 worst_ms=1.0408 tick_median_ms=0.0024
+BENCH gui render page=radar skin=4 scale=2 median_ms=1.5560 min_ms=1.3506 max_ms=2.0887 runs=30 worst_ms=2.0887 tick_median_ms=0.0025
+BENCH gui render page=radar skin=5 scale=1 median_ms=0.5625 min_ms=0.5171 max_ms=0.6681 runs=30 worst_ms=0.6681 tick_median_ms=0.0025
+BENCH gui render page=radar skin=5 scale=2 median_ms=1.4947 min_ms=1.3088 max_ms=3.3750 runs=30 worst_ms=3.3750 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=0 scale=1 median_ms=0.3942 min_ms=0.3699 max_ms=0.4405 runs=30 worst_ms=0.4405 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=0 scale=2 median_ms=0.8294 min_ms=0.7622 max_ms=0.9320 runs=30 worst_ms=0.9320 tick_median_ms=0.0024
+BENCH gui render page=radar-nofill skin=1 scale=1 median_ms=0.4352 min_ms=0.3807 max_ms=0.5812 runs=30 worst_ms=0.5812 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=1 scale=2 median_ms=0.9114 min_ms=0.7925 max_ms=4.6847 runs=30 worst_ms=4.6847 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=2 scale=1 median_ms=0.4191 min_ms=0.3790 max_ms=0.4718 runs=30 worst_ms=0.4718 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=2 scale=2 median_ms=0.8914 min_ms=0.7812 max_ms=1.5245 runs=30 worst_ms=1.5245 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=3 scale=1 median_ms=0.4034 min_ms=0.3724 max_ms=0.4438 runs=30 worst_ms=0.4438 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=3 scale=2 median_ms=1.0190 min_ms=0.7734 max_ms=1.3187 runs=30 worst_ms=1.3187 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=4 scale=1 median_ms=0.3949 min_ms=0.3671 max_ms=0.5265 runs=30 worst_ms=0.5265 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=4 scale=2 median_ms=0.8459 min_ms=0.7517 max_ms=1.0969 runs=30 worst_ms=1.0969 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=5 scale=1 median_ms=0.3946 min_ms=0.3616 max_ms=0.7080 runs=30 worst_ms=0.7080 tick_median_ms=0.0025
+BENCH gui render page=radar-nofill skin=5 scale=2 median_ms=0.8275 min_ms=0.7481 max_ms=0.9121 runs=30 worst_ms=0.9121 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=0 scale=1 median_ms=4.7713 min_ms=4.3127 max_ms=5.8522 runs=30 worst_ms=5.8522 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=0 scale=2 median_ms=4.1004 min_ms=3.4373 max_ms=5.9840 runs=30 worst_ms=5.9840 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=1 scale=1 median_ms=4.7430 min_ms=4.4185 max_ms=5.2103 runs=30 worst_ms=5.2103 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=1 scale=2 median_ms=3.9637 min_ms=3.5279 max_ms=4.7205 runs=30 worst_ms=4.7205 tick_median_ms=0.0024
+BENCH gui render page=spectrum skin=2 scale=1 median_ms=4.6729 min_ms=4.4064 max_ms=4.9681 runs=30 worst_ms=4.9681 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=2 scale=2 median_ms=3.9209 min_ms=3.4919 max_ms=4.9903 runs=30 worst_ms=4.9903 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=3 scale=1 median_ms=4.7430 min_ms=4.2445 max_ms=5.2688 runs=30 worst_ms=5.2688 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=3 scale=2 median_ms=3.8885 min_ms=3.5285 max_ms=4.9870 runs=30 worst_ms=4.9870 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=4 scale=1 median_ms=5.0905 min_ms=4.3958 max_ms=5.8495 runs=30 worst_ms=5.8495 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=4 scale=2 median_ms=3.9170 min_ms=3.4689 max_ms=4.7248 runs=30 worst_ms=4.7248 tick_median_ms=0.0025
+BENCH gui render page=spectrum skin=5 scale=1 median_ms=4.6955 min_ms=4.4186 max_ms=5.4082 runs=30 worst_ms=5.4082 tick_median_ms=0.0024
+BENCH gui render page=spectrum skin=5 scale=2 median_ms=3.8193 min_ms=3.4355 max_ms=4.5251 runs=30 worst_ms=4.5251 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=0 scale=1 median_ms=0.0650 min_ms=0.0626 max_ms=0.1273 runs=30 worst_ms=0.1273 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=0 scale=2 median_ms=0.1950 min_ms=0.1909 max_ms=0.6760 runs=30 worst_ms=0.6760 tick_median_ms=0.0024
+BENCH gui render page=spec-nofft skin=1 scale=1 median_ms=0.0683 min_ms=0.0677 max_ms=0.0767 runs=30 worst_ms=0.0767 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=1 scale=2 median_ms=0.2081 min_ms=0.2010 max_ms=0.9842 runs=30 worst_ms=0.9842 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=2 scale=1 median_ms=0.0695 min_ms=0.0687 max_ms=0.0789 runs=30 worst_ms=0.0789 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=2 scale=2 median_ms=0.2081 min_ms=0.2063 max_ms=0.2323 runs=30 worst_ms=0.2323 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=3 scale=1 median_ms=0.0680 min_ms=0.0674 max_ms=0.0862 runs=30 worst_ms=0.0862 tick_median_ms=0.0024
+BENCH gui render page=spec-nofft skin=3 scale=2 median_ms=0.2057 min_ms=0.2038 max_ms=0.2325 runs=30 worst_ms=0.2325 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=4 scale=1 median_ms=0.0645 min_ms=0.0640 max_ms=0.0755 runs=30 worst_ms=0.0755 tick_median_ms=0.0024
+BENCH gui render page=spec-nofft skin=4 scale=2 median_ms=0.1930 min_ms=0.1908 max_ms=0.2137 runs=30 worst_ms=0.2137 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=5 scale=1 median_ms=0.0642 min_ms=0.0636 max_ms=0.0726 runs=30 worst_ms=0.0726 tick_median_ms=0.0025
+BENCH gui render page=spec-nofft skin=5 scale=2 median_ms=0.1925 min_ms=0.1914 max_ms=0.2134 runs=30 worst_ms=0.2134 tick_median_ms=0.0025
+BENCH cpu editor-30hz page=radar scale=2 state=idle gui_cpu_pct=2.12 audio_cpu_pct=0.00 frames=90 wall_s=3.01
+BENCH cpu editor-30hz page=radar scale=2 state=animating gui_cpu_pct=6.27 audio_cpu_pct=0.17 frames=90 wall_s=3.02
+BENCH cpu editor-30hz page=spectrum scale=2 state=idle gui_cpu_pct=1.68 audio_cpu_pct=0.00 frames=90 wall_s=3.01
+BENCH cpu editor-30hz page=spectrum scale=2 state=animating gui_cpu_pct=14.94 audio_cpu_pct=0.22 frames=90 wall_s=3.03

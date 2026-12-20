@@ -1,0 +1,4 @@
+    Checking radarvu_dsp v0.1.0 (/Volumes/Developer/OpenGrid/RadarVU/dsp)
+    Checking radarvu v2.0.0 (/Volumes/Developer/OpenGrid/RadarVU/plugin)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.93s
+clippy_exit=0

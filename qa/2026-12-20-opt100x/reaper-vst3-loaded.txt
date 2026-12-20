@@ -1,0 +1,1 @@
+REAPER  21727 marcosdeida  txt      REG               1,13   4709168           168726234 /Users/marcosdeida/Library/Audio/Plug-Ins/VST3/RadarVU-opt100x.vst3/Contents/MacOS/RadarVU
