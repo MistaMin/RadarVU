@@ -265,6 +265,64 @@ impl View {
     pub fn readings(&self) -> loudness::Readings { self.readings }
     /// Seconds of audio metered since the last reset.
     pub fn elapsed_seconds(&self) -> f64 { self.elapsed_frames as f64 / self.sample_rate as f64 }
+
+    /// A hash of every field that can change the face, for an editor that skips unchanged frames.
+    pub fn fingerprint(&self) -> u64 {
+        const PRIME: u64 = 0x0000_0100_0000_01b3;
+        let mut lanes = [0xcbf2_9ce4_8422_2325u64, 0x9e37_79b9_7f4a_7c15, 0xd1b5_4a32_d192_ed03, 0x94d0_49bb_1331_11ebu64];
+        let mut n = 0usize;
+        macro_rules! mix {
+            ($v:expr) => {{
+                n += 1;
+                let lane = &mut lanes[n & 3];
+                *lane = (*lane ^ ($v as u64)).wrapping_mul(PRIME);
+            }};
+        }
+        mix!(self.sample_rate.to_bits());
+        mix!(self.window.to_bits());
+        mix!(self.kind as u32);
+        mix!(self.reference_db.to_bits());
+        mix!(self.history_len);
+        mix!(self.history_idx);
+        mix!(self.history_acc.to_bits());
+        mix!(self.elapsed_frames);
+        for pair in self.history.chunks_exact(2) {
+            mix!(u64::from(pair[0].to_bits()) | (u64::from(pair[1].to_bits()) << 32));
+        }
+        for [l, r] in &self.trace {
+            mix!(u64::from(l.to_bits()) | (u64::from(r.to_bits()) << 32));
+        }
+        mix!(self.trace_idx);
+        for c in &self.channels {
+            mix!(c.x.to_bits());
+            mix!(c.v.to_bits());
+            mix!(c.peak.to_bits());
+            mix!(c.numeric_peak.to_bits());
+            mix!(c.numeric_peak_hold_t.to_bits());
+            mix!(c.hold.to_bits());
+            mix!(c.over_run);
+            mix!(c.rms.to_bits());
+            mix!(c.ppm.to_bits());
+            mix!(c.ppm_slow.to_bits());
+            mix!(c.ppm_fast.to_bits());
+            mix!(c.ppm_third.to_bits());
+            mix!(c.ppm_slow_out.to_bits());
+            mix!(c.meter_hold.to_bits());
+            mix!(c.meter_hold_t.to_bits());
+            mix!(c.clip_t.to_bits());
+        }
+        mix!(self.overs);
+        mix!(self.correlation.to_bits());
+        let r = &self.readings;
+        for v in [r.momentary, r.short_term, r.sliding, r.integrated, r.range, r.true_peak, r.max_momentary, r.max_short_term, r.elapsed, r.sample_peak] {
+            mix!(v.to_bits());
+        }
+        mix!(r.range_stable as u32);
+        let mut h = lanes[0] ^ lanes[1].rotate_left(17) ^ lanes[2].rotate_left(31) ^ lanes[3].rotate_left(47);
+        h ^= h >> 33;
+        h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
+        h ^ (h >> 33)
+    }
 }
 
 impl Meter {
