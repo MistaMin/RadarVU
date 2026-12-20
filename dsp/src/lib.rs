@@ -584,6 +584,7 @@ impl Meter {
 
     /// Feeds the loudness engine, the ballistic detector, and advances the sweep and the trace.
     /// `samples` is at most one chunk of finite, interleaved samples.
+    #[inline(always)]
     fn feed(&mut self, samples: &[f32], ch: usize) {
         self.scratch.clear();
         let frames = samples.len() / ch;
