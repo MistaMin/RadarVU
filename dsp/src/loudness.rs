@@ -221,6 +221,7 @@ impl Loudness {
     }
 
     /// One frame. With `stereo` false only `l` is measured (a mono input, weight 1).
+    #[inline]
     pub fn process(&mut self, l: f32, r: f32, stereo: bool) {
         // Keep the once-per-millisecond block push out of the per-frame hot path's registers.
         #[inline(never)]
@@ -327,9 +328,10 @@ impl Loudness {
                     // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist; TP_FIR has 48 doubles; lane indices 0/1 are valid.
                     unsafe {
                         use std::arch::aarch64::*;
-                        let fir = TP_FIR.as_ptr() as *const f64;
-                        let p0 = h0.add(pos + 1);
-                        let p1 = h1.add(pos + 1);
+                        // tp_pos < 12, so the shifted offset is zero; it keeps all coefficient loads on one base.
+                        let fir = (TP_FIR.as_ptr() as *const f64).add(pos >> 63);
+                        let mut p0 = h0.add(pos + 1);
+                        let mut p1 = h1.add(pos + 1);
                         let mut a01 = vdupq_n_f64(0.0);
                         let mut a23 = vdupq_n_f64(0.0);
                         let mut b01 = vdupq_n_f64(0.0);
@@ -337,8 +339,10 @@ impl Loudness {
                         for k in 0..12 {
                             let c01 = vld1q_f64(fir.add(k * 4));
                             let c23 = vld1q_f64(fir.add(k * 4 + 2));
-                            let v0 = vdupq_n_f64(*p0.add(k));
-                            let v1 = vdupq_n_f64(*p1.add(k));
+                            let v0 = vdupq_n_f64(*p0);
+                            let v1 = vdupq_n_f64(*p1);
+                            p0 = p0.add(1);
+                            p1 = p1.add(1);
                             a01 = vaddq_f64(a01, vmulq_f64(c01, v0));
                             a23 = vaddq_f64(a23, vmulq_f64(c23, v0));
                             b01 = vaddq_f64(b01, vmulq_f64(c01, v1));
@@ -399,14 +403,16 @@ impl Loudness {
                     // SAFETY: pos + 1..pos + 13 is 12 taps inside tp_hist; TP_FIR has 48 doubles; lane indices 0/1 are valid.
                     unsafe {
                         use std::arch::aarch64::*;
-                        let fir = TP_FIR.as_ptr() as *const f64;
-                        let p0 = h0.add(pos + 1);
+                        // tp_pos < 12, so the shifted offset is zero; it keeps all coefficient loads on one base.
+                        let fir = (TP_FIR.as_ptr() as *const f64).add(pos >> 63);
+                        let mut p0 = h0.add(pos + 1);
                         let mut c01 = vdupq_n_f64(0.0);
                         let mut c23 = vdupq_n_f64(0.0);
                         for k in 0..12 {
                             let f01 = vld1q_f64(fir.add(k * 4));
                             let f23 = vld1q_f64(fir.add(k * 4 + 2));
-                            let a = vdupq_n_f64(*p0.add(k));
+                            let a = vdupq_n_f64(*p0);
+                            p0 = p0.add(1);
                             c01 = vaddq_f64(c01, vmulq_f64(f01, a));
                             c23 = vaddq_f64(c23, vmulq_f64(f23, a));
                         }
@@ -432,7 +438,7 @@ impl Loudness {
             }
         }
         if fill < 11 { self.tp_fill = fill + 1; }
-        self.tp_pos = (pos + 1) % 12;
+        self.tp_pos = if pos == 11 { 0 } else { pos + 1 };
         self.tp_max = tp_max;
         self.sample_max = sample_max;
         self.sub_energy += energy;
