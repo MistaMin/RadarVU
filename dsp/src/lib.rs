@@ -608,8 +608,6 @@ impl Meter {
             let chunk = &samples[offset * ch..(offset + n) * ch];
             self.loud.process_interleaved(chunk, ch);
             self.meter_process(chunk, ch);
-            // Write the mono mix straight into the spare capacity: the per-frame length guard is
-            // just the first `take` frames of this chunk.
             let len = self.scratch.len();
             let take = n.min(cap - len);
             {
@@ -617,60 +615,117 @@ impl Meter {
                 let trace = &mut self.trace;
                 if ch == 2 {
                     let (pairs, _) = chunk.as_chunks::<2>();
-                    if take == n {
-                        for (j, &[l, r]) in pairs.iter().enumerate() {
-                            dst[j].write(0.5 * (l + r)); // mono mix for the spectrum ring
-                            trace_dec_ct += 1;
-                            if trace_dec_ct >= trace_dec {
-                                trace_dec_ct = 0;
-                                trace[trace_idx] = [l, r];
-                                trace_idx = (trace_idx + 1) % TRACE;
-                            }
-                        }
-                    } else {
-                        for (j, &[l, r]) in pairs.iter().enumerate() {
-                            if j < take { dst[j].write(0.5 * (l + r)); }
-                            trace_dec_ct += 1;
-                            if trace_dec_ct >= trace_dec {
-                                trace_dec_ct = 0;
-                                trace[trace_idx] = [l, r];
-                                trace_idx = (trace_idx + 1) % TRACE;
-                            }
-                        }
+                    // The zip stops at min(spare, n) == take, so only the kept scratch prefix is
+                    // written and there is no per-frame capacity branch.
+                    for (d, &[l, r]) in dst.iter_mut().zip(pairs) {
+                        d.write(0.5 * (l + r)); // mono mix for the spectrum ring
                     }
-                } else if ch == 1 {
-                    if take == n {
-                        for (j, &l) in chunk.iter().enumerate() {
-                            dst[j].write(0.5 * (l + l));
-                            trace_dec_ct += 1;
-                            if trace_dec_ct >= trace_dec {
-                                trace_dec_ct = 0;
-                                trace[trace_idx] = [l, l];
-                                trace_idx = (trace_idx + 1) % TRACE;
-                            }
+                    if trace_dec == 8 {
+                        let first = if trace_dec_ct < 8 { 8 - trace_dec_ct } else { 1 } as usize;
+                        let mut idx = first - 1;
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let [l, r] = pairs[idx];
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += 8;
                         }
-                    } else {
-                        for (j, &l) in chunk.iter().enumerate() {
-                            if j < take { dst[j].write(0.5 * (l + l)); }
-                            trace_dec_ct += 1;
-                            if trace_dec_ct >= trace_dec {
-                                trace_dec_ct = 0;
-                                trace[trace_idx] = [l, l];
-                                trace_idx = (trace_idx + 1) % TRACE;
-                            }
-                        }
-                    }
-                } else {
-                    for (j, frame) in chunk.chunks_exact(ch).enumerate() {
-                        let l = frame[0];
-                        let r = frame[1];
-                        if j < take { dst[j].write(0.5 * (l + r)); }
-                        trace_dec_ct += 1;
-                        if trace_dec_ct >= trace_dec {
-                            trace_dec_ct = 0;
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    } else if trace_dec == 0 {
+                        for &[l, r] in pairs {
                             trace[trace_idx] = [l, r];
                             trace_idx = (trace_idx + 1) % TRACE;
                         }
+                        trace_dec_ct = 0;
+                    } else {
+                        let step = trace_dec as usize;
+                        let mut idx = if trace_dec_ct < trace_dec { (trace_dec - trace_dec_ct) as usize - 1 } else { 0 };
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let [l, r] = pairs[idx];
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += step;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    }
+                } else if ch == 1 {
+                    for (d, &l) in dst.iter_mut().zip(chunk) {
+                        d.write(0.5 * (l + l));
+                    }
+                    if trace_dec == 8 {
+                        let first = if trace_dec_ct < 8 { 8 - trace_dec_ct } else { 1 } as usize;
+                        let mut idx = first - 1;
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let l = chunk[idx];
+                            trace[trace_idx] = [l, l];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += 8;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    } else if trace_dec == 0 {
+                        for &l in chunk {
+                            trace[trace_idx] = [l, l];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                        }
+                        trace_dec_ct = 0;
+                    } else {
+                        let step = trace_dec as usize;
+                        let mut idx = if trace_dec_ct < trace_dec { (trace_dec - trace_dec_ct) as usize - 1 } else { 0 };
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let l = chunk[idx];
+                            trace[trace_idx] = [l, l];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += step;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    }
+                } else {
+                    for (d, frame) in dst.iter_mut().zip(chunk.chunks_exact(ch)) {
+                        d.write(0.5 * (frame[0] + frame[1]));
+                    }
+                    if trace_dec == 8 {
+                        let first = if trace_dec_ct < 8 { 8 - trace_dec_ct } else { 1 } as usize;
+                        let mut idx = first - 1;
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            let l = chunk[idx * ch];
+                            let r = chunk[idx * ch + 1];
+                            trace[trace_idx] = [l, r];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += 8;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
+                    } else if trace_dec == 0 {
+                        for frame in chunk.chunks_exact(ch) {
+                            trace[trace_idx] = [frame[0], frame[1]];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                        }
+                        trace_dec_ct = 0;
+                    } else {
+                        let step = trace_dec as usize;
+                        let mut idx = if trace_dec_ct < trace_dec { (trace_dec - trace_dec_ct) as usize - 1 } else { 0 };
+                        let mut last = usize::MAX;
+                        while idx < n {
+                            trace[trace_idx] = [chunk[idx * ch], chunk[idx * ch + 1]];
+                            trace_idx = (trace_idx + 1) % TRACE;
+                            last = idx;
+                            idx += step;
+                        }
+                        if last == usize::MAX { trace_dec_ct += n as u32; }
+                        else { trace_dec_ct = (n - (last + 1)) as u32; }
                     }
                 }
             }
