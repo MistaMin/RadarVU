@@ -8,6 +8,8 @@
 //! This engine is the verified implementation shared with ArcVu; the EBU 3341/3342 calibration
 //! tests live at the bottom and must not be weakened.
 
+use std::cell::Cell;
+
 pub const FLOOR: f32 = -200.0;
 const RING: usize = 30_008;
 const BINS: usize = 10_000; // 0.01 LU steps from -70 to +30 LUFS
@@ -170,6 +172,15 @@ pub struct Loudness {
     range: f64,
     max_m: f64,
     max_s: f64,
+    /// The z (mean energy) that produced max_m/max_s; db() is monotone in z, so a push whose z
+    /// does not beat these skips the log10 without changing the max.
+    max_m_z: f64,
+    max_s_z: f64,
+    /// The readings of the last push-derived state; `None` after push/reset/set_window changed it.
+    cached: Cell<Option<Readings>>,
+    /// Last true_peak/sample_peak, keyed on the tp_max/sample_max bits: the maxima only change
+    /// when a new peak arrives, so repeated readings between peaks skip the two log10.
+    peak_cache: Cell<(u64, u64, f32, f32)>,
 }
 
 fn db(z: f64) -> f64 { if z < 1.0e-14 { FLOOR as f64 } else { OFFSET + 10.0 * z.log10() } }
@@ -183,6 +194,8 @@ impl Loudness {
             samples: 0, edge: 48.0, win: [400, 3000, 10_000], win_e: [0.0; 3], win_n: [0; 3],
             integrated_hist: Histogram::new(), range_hist: Histogram::new(),
             integrated: FLOOR as f64, range: 0.0, max_m: FLOOR as f64, max_s: FLOOR as f64,
+            max_m_z: 0.0, max_s_z: 0.0, cached: Cell::new(None),
+            peak_cache: Cell::new((0, 0, FLOOR, FLOOR)),
         };
         l.set_sample_rate(sample_rate);
         l
@@ -203,6 +216,7 @@ impl Loudness {
         let w = ((seconds.clamp(1.0, 30.0) * 1000.0).round() as usize).min(RING - 8);
         if w == self.win[2] { return; }
         self.win[2] = w;
+        self.cached.set(None);
         let (mut e, mut n) = (0.0, 0u64);
         let have = (self.n_sub as usize).min(w);
         for k in 0..have {
@@ -235,6 +249,9 @@ impl Loudness {
         self.range = 0.0;
         self.max_m = FLOOR as f64;
         self.max_s = FLOOR as f64;
+        self.max_m_z = 0.0;
+        self.max_s_z = 0.0;
+        self.cached.set(None);
     }
 
     /// One frame. With `stereo` false only `l` is measured (a mono input, weight 1).
@@ -294,18 +311,36 @@ impl Loudness {
             }
         }
         self.n_sub += 1;
-        if self.n_sub >= 400 { self.max_m = self.max_m.max(self.window_db(0)); }
-        if self.n_sub >= 3000 { self.max_s = self.max_s.max(self.window_db(1)); }
-        if self.n_sub % 100 == 0 {
-            if self.n_sub >= 400 {
-                let z = self.win_e[0] / self.win_n[0].max(1) as f64;
-                self.integrated_hist.add(db(z), z);
-                self.integrated = self.integrated_hist.integrated().unwrap_or(FLOOR as f64);
+        self.cached.set(None);
+        let every_100 = self.n_sub % 100 == 0;
+        if self.n_sub >= 400 {
+            // db() is monotone in z, so the log10 only runs when z beats the z that produced max_m;
+            // the 100 ms histogram add reuses the same z and db(z).
+            let z = self.win_e[0] / self.win_n[0].max(1) as f64;
+            if z > self.max_m_z || every_100 {
+                let ld = db(z);
+                if z > self.max_m_z {
+                    self.max_m = self.max_m.max(ld);
+                    self.max_m_z = z;
+                }
+                if every_100 {
+                    self.integrated_hist.add(ld, z);
+                    self.integrated = self.integrated_hist.integrated().unwrap_or(FLOOR as f64);
+                }
             }
-            if self.n_sub >= 3000 {
-                let z = self.win_e[1] / self.win_n[1].max(1) as f64;
-                self.range_hist.add(db(z), z);
-                self.range = self.range_hist.range().unwrap_or(0.0);
+        }
+        if self.n_sub >= 3000 {
+            let z = self.win_e[1] / self.win_n[1].max(1) as f64;
+            if z > self.max_s_z || every_100 {
+                let ld = db(z);
+                if z > self.max_s_z {
+                    self.max_s = self.max_s.max(ld);
+                    self.max_s_z = z;
+                }
+                if every_100 {
+                    self.range_hist.add(ld, z);
+                    self.range = self.range_hist.range().unwrap_or(0.0);
+                }
             }
         }
     }
@@ -315,21 +350,42 @@ impl Loudness {
     }
 
     pub fn readings(&self) -> Readings {
-        let heard = self.n_sub > 0;
-        let tp = if self.tp_max > 1.0e-9 { 20.0 * self.tp_max.log10() } else { FLOOR as f64 };
-        Readings {
-            momentary: if heard { self.window_db(0) as f32 } else { FLOOR },
-            short_term: if heard { self.window_db(1) as f32 } else { FLOOR },
-            sliding: if heard { self.window_db(2) as f32 } else { FLOOR },
-            integrated: self.integrated as f32,
-            range: self.range as f32,
-            true_peak: tp as f32,
-            max_momentary: self.max_m as f32,
-            max_short_term: self.max_s as f32,
-            range_stable: (self.n_sub >= 60_000) as i32,
-            elapsed: (self.n_sub as f32) / 1000.0,
-            sample_peak: if self.sample_max > 1.0e-9 { (20.0 * self.sample_max.log10()) as f32 } else { FLOOR },
-        }
+        // tp_max/sample_max are running maxima: they change only when a new peak arrives, so the
+        // two log10 are cached on their exact bits and every reading stays fresh.
+        let key = (self.tp_max.to_bits(), self.sample_max.to_bits());
+        let (kt, ks, c_tp, c_sp) = self.peak_cache.get();
+        let (tp, sp) = if kt == key.0 && ks == key.1 {
+            (c_tp, c_sp)
+        } else {
+            let t = if self.tp_max > 1.0e-9 { 20.0 * self.tp_max.log10() } else { FLOOR as f64 };
+            let p = if self.sample_max > 1.0e-9 { (20.0 * self.sample_max.log10()) as f32 } else { FLOOR };
+            self.peak_cache.set((key.0, key.1, t as f32, p));
+            (t as f32, p)
+        };
+        let mut r = match self.cached.get() {
+            Some(r) => r,
+            None => {
+                let heard = self.n_sub > 0;
+                let r = Readings {
+                    momentary: if heard { self.window_db(0) as f32 } else { FLOOR },
+                    short_term: if heard { self.window_db(1) as f32 } else { FLOOR },
+                    sliding: if heard { self.window_db(2) as f32 } else { FLOOR },
+                    integrated: self.integrated as f32,
+                    range: self.range as f32,
+                    true_peak: tp,
+                    max_momentary: self.max_m as f32,
+                    max_short_term: self.max_s as f32,
+                    range_stable: (self.n_sub >= 60_000) as i32,
+                    elapsed: (self.n_sub as f32) / 1000.0,
+                    sample_peak: sp,
+                };
+                self.cached.set(Some(r));
+                r
+            }
+        };
+        r.true_peak = tp;
+        r.sample_peak = sp;
+        r
     }
 }
 
