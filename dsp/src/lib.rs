@@ -932,6 +932,147 @@ impl ScopeLut {
         let y1 = yhi.clamp(0, side) as usize;
         (x0, x1, y0, y1)
     }
+
+    /// One row of the fill in the reference per-pixel arithmetic (scalar fallback and tail).
+    fn fill_row_scalar(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        for ((o, &turn), &distance) in out.iter_mut().zip(turn).zip(dist) {
+            let at = len_m1 - (newest - turn).rem_euclid(1.0) * len_f;
+            let i = (at.max(0.0) as usize).min(len - 2);
+            let edge = radius[i] + (radius[i + 1] - radius[i]) * (at - i as f32);
+            let outer = (edge - distance) * k + 0.5;
+            let spoke = at * std::f32::consts::TAU / len_f * distance * k + 0.5;
+            let cover = outer.min(spoke).clamp(0.0, 1.0);
+            *o = if cover > 0.0 {
+                let c = colours[i / FILL_GROUP].0;
+                let ch = |shift: u32| (((c >> shift) & 255) as f32 * cover + 0.5) as u32;
+                ((255.0 * cover + 0.5) as u32) << 24 | ch(16) << 16 | ch(8) << 8 | ch(0)
+            } else {
+                0
+            };
+        }
+    }
+
+    /// Fills one row four pixels at a time with the same f32 operation order and rounding per lane,
+    /// then the scalar tail.
+    fn fill_row(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        #[cfg(target_arch = "aarch64")]
+        {
+            // SAFETY: aarch64 always has NEON.
+            unsafe { Self::fill_row_neon(turn, dist, out, radius, colours, newest, len, len_m1, len_f, k) };
+            return;
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            // SAFETY: SSE2 is part of the x86_64 baseline.
+            unsafe { Self::fill_row_sse2(turn, dist, out, radius, colours, newest, len, len_m1, len_f, k) };
+            return;
+        }
+        #[allow(unreachable_code)]
+        Self::fill_row_scalar(turn, dist, out, radius, colours, newest, len, len_m1, len_f, k);
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    unsafe fn fill_row_neon(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        use std::arch::aarch64::*;
+        let n = out.len() & !3;
+        let zero = vdupq_n_f32(0.0);
+        let one = vdupq_n_f32(1.0);
+        let half = vdupq_n_f32(0.5);
+        let c255 = vdupq_n_f32(255.0);
+        let newest_v = vdupq_n_f32(newest);
+        let len_v = vdupq_n_f32(len_f);
+        let lm1_v = vdupq_n_f32(len_m1);
+        let lm2_v = vdupq_n_f32((len - 2) as f32);
+        let k_v = vdupq_n_f32(k);
+        let tau_v = vdupq_n_f32(std::f32::consts::TAU);
+        let mut x = 0usize;
+        while x < n {
+            let t = vld1q_f32(turn.as_ptr().add(x));
+            let d = vld1q_f32(dist.as_ptr().add(x));
+            let diff = vsubq_f32(newest_v, t);
+            let r = vbslq_f32(vcltq_f32(diff, zero), vaddq_f32(diff, one), diff);
+            let at = vsubq_f32(lm1_v, vmulq_f32(r, len_v));
+            let clamped = vminq_f32(vmaxq_f32(at, zero), lm2_v);
+            let iv = vcvtq_s32_f32(clamped);
+            let frac = vsubq_f32(at, vcvtq_f32_s32(iv));
+            let mut idx = [0i32; 4];
+            vst1q_s32(idx.as_mut_ptr(), iv);
+            let (i0, i1, i2, i3) = (idx[0] as usize, idx[1] as usize, idx[2] as usize, idx[3] as usize);
+            let ri = vld1q_f32([radius[i0], radius[i1], radius[i2], radius[i3]].as_ptr());
+            let ri1 = vld1q_f32([radius[i0 + 1], radius[i1 + 1], radius[i2 + 1], radius[i3 + 1]].as_ptr());
+            let edge = vaddq_f32(ri, vmulq_f32(vsubq_f32(ri1, ri), frac));
+            let outer = vaddq_f32(vmulq_f32(vsubq_f32(edge, d), k_v), half);
+            let spoke = vaddq_f32(vmulq_f32(vmulq_f32(vdivq_f32(vmulq_f32(at, tau_v), len_v), d), k_v), half);
+            let cover = vminq_f32(vmaxq_f32(vminq_f32(outer, spoke), zero), one);
+            let mask = vcgtq_f32(cover, zero);
+            let c = [colours[i0 / FILL_GROUP].0, colours[i1 / FILL_GROUP].0, colours[i2 / FILL_GROUP].0, colours[i3 / FILL_GROUP].0];
+            let cr = vld1q_f32([((c[0] >> 16) & 255) as f32, ((c[1] >> 16) & 255) as f32, ((c[2] >> 16) & 255) as f32, ((c[3] >> 16) & 255) as f32].as_ptr());
+            let cg = vld1q_f32([((c[0] >> 8) & 255) as f32, ((c[1] >> 8) & 255) as f32, ((c[2] >> 8) & 255) as f32, ((c[3] >> 8) & 255) as f32].as_ptr());
+            let cb = vld1q_f32([(c[0] & 255) as f32, (c[1] & 255) as f32, (c[2] & 255) as f32, (c[3] & 255) as f32].as_ptr());
+            let ar = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(c255, cover), half)));
+            let rr = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(cr, cover), half)));
+            let gg = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(cg, cover), half)));
+            let bb = vreinterpretq_u32_s32(vcvtq_s32_f32(vaddq_f32(vmulq_f32(cb, cover), half)));
+            let packed = vorrq_u32(vshlq_n_u32(ar, 24), vorrq_u32(vshlq_n_u32(rr, 16), vorrq_u32(vshlq_n_u32(gg, 8), bb)));
+            vst1q_u32(out.as_mut_ptr().add(x), vandq_u32(packed, mask));
+            x += 4;
+        }
+        if n < out.len() {
+            Self::fill_row_scalar(&turn[n..], &dist[n..], &mut out[n..], radius, colours, newest, len, len_m1, len_f, k);
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    unsafe fn fill_row_sse2(turn: &[f32], dist: &[f32], out: &mut [u32], radius: &[f32], colours: &[Color], newest: f32, len: usize, len_m1: f32, len_f: f32, k: f32) {
+        use std::arch::x86_64::*;
+        let n = out.len() & !3;
+        let zero = _mm_set1_ps(0.0);
+        let one = _mm_set1_ps(1.0);
+        let half = _mm_set1_ps(0.5);
+        let c255 = _mm_set1_ps(255.0);
+        let newest_v = _mm_set1_ps(newest);
+        let len_v = _mm_set1_ps(len_f);
+        let lm1_v = _mm_set1_ps(len_m1);
+        let lm2_v = _mm_set1_ps((len - 2) as f32);
+        let k_v = _mm_set1_ps(k);
+        let tau_v = _mm_set1_ps(std::f32::consts::TAU);
+        let mut x = 0usize;
+        while x < n {
+            let t = _mm_loadu_ps(turn.as_ptr().add(x));
+            let d = _mm_loadu_ps(dist.as_ptr().add(x));
+            let diff = _mm_sub_ps(newest_v, t);
+            let neg = _mm_cmplt_ps(diff, zero);
+            let r = _mm_or_ps(_mm_and_ps(neg, _mm_add_ps(diff, one)), _mm_andnot_ps(neg, diff));
+            let at = _mm_sub_ps(lm1_v, _mm_mul_ps(r, len_v));
+            let clamped = _mm_min_ps(_mm_max_ps(at, zero), lm2_v);
+            let iv = _mm_cvttps_epi32(clamped);
+            let frac = _mm_sub_ps(at, _mm_cvtepi32_ps(iv));
+            let mut idx = [0i32; 4];
+            _mm_storeu_si128(idx.as_mut_ptr() as *mut __m128i, iv);
+            let (i0, i1, i2, i3) = (idx[0] as usize, idx[1] as usize, idx[2] as usize, idx[3] as usize);
+            let ri = _mm_loadu_ps([radius[i0], radius[i1], radius[i2], radius[i3]].as_ptr());
+            let ri1 = _mm_loadu_ps([radius[i0 + 1], radius[i1 + 1], radius[i2 + 1], radius[i3 + 1]].as_ptr());
+            let edge = _mm_add_ps(ri, _mm_mul_ps(_mm_sub_ps(ri1, ri), frac));
+            let outer = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(edge, d), k_v), half);
+            let spoke = _mm_add_ps(_mm_mul_ps(_mm_mul_ps(_mm_div_ps(_mm_mul_ps(at, tau_v), len_v), d), k_v), half);
+            let cover = _mm_min_ps(_mm_max_ps(_mm_min_ps(outer, spoke), zero), one);
+            let mask = _mm_cmpgt_ps(cover, zero);
+            let c = [colours[i0 / FILL_GROUP].0, colours[i1 / FILL_GROUP].0, colours[i2 / FILL_GROUP].0, colours[i3 / FILL_GROUP].0];
+            let cr = _mm_loadu_ps([((c[0] >> 16) & 255) as f32, ((c[1] >> 16) & 255) as f32, ((c[2] >> 16) & 255) as f32, ((c[3] >> 16) & 255) as f32].as_ptr());
+            let cg = _mm_loadu_ps([((c[0] >> 8) & 255) as f32, ((c[1] >> 8) & 255) as f32, ((c[2] >> 8) & 255) as f32, ((c[3] >> 8) & 255) as f32].as_ptr());
+            let cb = _mm_loadu_ps([(c[0] & 255) as f32, (c[1] & 255) as f32, (c[2] & 255) as f32, (c[3] & 255) as f32].as_ptr());
+            let ar = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(c255, cover), half));
+            let rr = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(cr, cover), half));
+            let gg = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(cg, cover), half));
+            let bb = _mm_cvttps_epi32(_mm_add_ps(_mm_mul_ps(cb, cover), half));
+            let packed = _mm_or_si128(_mm_slli_epi32::<24>(ar), _mm_or_si128(_mm_slli_epi32::<16>(rr), _mm_or_si128(_mm_slli_epi32::<8>(gg), bb)));
+            _mm_storeu_si128(out.as_mut_ptr().add(x) as *mut __m128i, _mm_and_si128(packed, _mm_castps_si128(mask)));
+            x += 4;
+        }
+        if n < out.len() {
+            Self::fill_row_scalar(&turn[n..], &dist[n..], &mut out[n..], radius, colours, newest, len, len_m1, len_f, k);
+        }
+    }
 }
 
 /// The filled multicolour history as one image: every history point is followed, in groups of
@@ -1010,28 +1151,19 @@ fn trail_fill(m: &mut Meter, density: f32) -> (Image, Rect) {
     let mut pixels = std::mem::take(&mut m.fill_pixels);
     pixels.clear();
     pixels.resize(bw * bh, 0);
-    let side = lut.side;
     let len_minus_1 = (len - 1) as f32;
     let len_f = len as f32;
+    let side = lut.side;
     for y in j0..j1 {
         let row = y * side;
         let out_row = (y - j0) * bw;
-        for x in i0..i1 {
-            let turn = lut.turn[row + x];
-            let distance = lut.dist[row + x];
-            // The pixel's place among the points, oldest = 0. Below zero is the gap behind the oldest point.
-            let at = len_minus_1 - (newest - turn).rem_euclid(1.0) * len_f;
-            let i = (at.max(0.0) as usize).min(len - 2);
-            let edge = radius[i] + (radius[i + 1] - radius[i]) * (at - i as f32);
-            // Coverage: one device pixel of ramp at the outer edge and at the oldest spoke.
-            let outer = (edge - distance) * k + 0.5;
-            let spoke = at * std::f32::consts::TAU / len_f * distance * k + 0.5;
-            let cover = outer.min(spoke).clamp(0.0, 1.0);
-            if cover > 0.0 {
-                let c = colours[i / FILL_GROUP].0;
-                let ch = |shift: u32| (((c >> shift) & 255) as f32 * cover + 0.5) as u32;
-                pixels[out_row + (x - i0)] = ((255.0 * cover + 0.5) as u32) << 24 | ch(16) << 16 | ch(8) << 8 | ch(0);
-            }
+        let turn_row = &lut.turn[row + i0..row + i1];
+        let dist_row = &lut.dist[row + i0..row + i1];
+        let out = &mut pixels[out_row..out_row + bw];
+        if finite {
+            ScopeLut::fill_row(turn_row, dist_row, out, &radius, &colours, newest, len, len_minus_1, len_f, k);
+        } else {
+            ScopeLut::fill_row_scalar(turn_row, dist_row, out, &radius, &colours, newest, len, len_minus_1, len_f, k);
         }
     }
     let cropped = i0 != 0 || j0 != 0 || bw != side || bh != side;
