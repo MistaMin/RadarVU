@@ -935,6 +935,9 @@ fn paint_trail(s: &mut Scene, m: &mut Meter, density: f32) {
     let len_f = len as f32;
     let mut i = m.history_idx % len;
     let mut shared = None;
+    // The moving scene still receives this run's contour, the sweep, the gonio trace and the
+    // readout texts (~350 cmds); reserve once so the cmds Vec does not grow by doubling mid-frame.
+    s.cmds.reserve(len.saturating_sub(2) / (MAX_POINTS - 1) + 271);
     // Keep a crisp contour visible with either fill setting. Each short run has its own alpha
     // (older is fainter), with one shared endpoint so there are no gaps between runs. Short runs
     // also keep each one's box small, which is what the rasteriser's cost follows.
