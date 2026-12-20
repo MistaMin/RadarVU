@@ -9,6 +9,8 @@
 //! click; target, ceiling, resolution and skin open a list drawn inside the editor; "Custom value"
 //! in a level's list opens the SDK's text field over the chip.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use openplugin::core::editor::{AccessAction, AccessNode, AccessRange, AccessRole, DamageRect, Key, Modifiers, SizeRange, TextEdit};
@@ -63,6 +65,8 @@ struct Face {
     em: f32,
     /// The ascent's share of the line height.
     rise: f32,
+    /// Slot of this face in the editor's glyph cache (see `TypeSetCache`).
+    slot: u8,
 }
 
 struct Fonts {
@@ -73,28 +77,89 @@ struct Fonts {
     symbols: Face,
 }
 
-fn face(system: &str, bundled: &'static [u8]) -> Face {
+fn face(system: &str, bundled: &'static [u8], slot: u8) -> Face {
     // The faces 1.x drew with come with macOS. Elsewhere the scan would find nothing: use the bundled face at once.
     let installed = if cfg!(target_os = "macos") { text::system(system) } else { None };
     let id = installed.or_else(|| text::register(bundled)).unwrap_or(FontId::DEFAULT);
     let (ascent, descent) = text::face_of(id).horizontal_line_metrics(1.0).map_or((0.8, 0.2), |m| (m.ascent, -m.descent));
     let height = (ascent + descent).max(0.1);
-    Face { id, em: 1.0 / height, rise: ascent / height }
+    Face { id, em: 1.0 / height, rise: ascent / height, slot }
 }
 
 fn fonts() -> &'static Fonts {
     static FONTS: OnceLock<Fonts> = OnceLock::new();
     FONTS.get_or_init(|| Fonts {
-        wide: face("Avenir Next", text::bundled::INTER_REGULAR),
-        narrow: face("Avenir Next Condensed", text::bundled::BARLOW_CONDENSED_REGULAR),
+        wide: face("Avenir Next", text::bundled::INTER_REGULAR, 0),
+        narrow: face("Avenir Next Condensed", text::bundled::BARLOW_CONDENSED_REGULAR, 1),
         // Always the bundled face: the system's Menlo maps "·" and "−" to other glyphs in this rasteriser.
-        mono: face("", text::bundled::JETBRAINS_MONO_REGULAR),
-        symbols: face("", text::bundled::INTER_REGULAR),
+        mono: face("", text::bundled::JETBRAINS_MONO_REGULAR, 2),
+        symbols: face("", text::bundled::INTER_REGULAR, 3),
     })
 }
 
 fn has(face: &Face, c: char) -> bool {
     c == ' ' || text::face_of(face.id).lookup_glyph_index(c) != 0
+}
+
+// Editor-thread caches for `typeset`: glyph presence per face and character, and advance width
+// per (face, quantised em, label). Only the editor thread calls `typeset`, so a thread-local
+// `RefCell` is enough and the audio path never touches it. The maps are capped: readouts that
+// change every frame would otherwise grow them without bound.
+thread_local! {
+    static TYPE_SET: RefCell<TypeSetCache> = RefCell::new(TypeSetCache::default());
+}
+
+struct TypeSetCache {
+    /// Glyph presence of ASCII characters per face slot: 0 unknown, 1 has a glyph, 2 lacks one.
+    /// Labels are ASCII almost always, and a direct index beats a map lookup here.
+    ascii: [[u8; 128]; 4],
+    /// Glyph presence of any other character, by (face id, char).
+    glyph: HashMap<(u16, char), bool>,
+    /// Advance width by (face id, quantised em size bits), then by the label.
+    width: HashMap<(u16, u32), HashMap<String, f32>>,
+}
+
+impl Default for TypeSetCache {
+    fn default() -> Self {
+        Self { ascii: [[0; 128]; 4], glyph: HashMap::new(), width: HashMap::new() }
+    }
+}
+
+impl TypeSetCache {
+    fn has_glyph(&mut self, face: &Face, c: char) -> bool {
+        if (c as u32) < 128 {
+            let e = &mut self.ascii[face.slot as usize][c as usize];
+            if *e != 0 {
+                return *e == 1;
+            }
+            let found = has(face, c);
+            *e = if found { 1 } else { 2 };
+            return found;
+        }
+        if let Some(&found) = self.glyph.get(&(face.id.0, c)) {
+            return found;
+        }
+        let found = has(face, c);
+        if self.glyph.len() >= 4096 {
+            self.glyph.clear();
+        }
+        self.glyph.insert((face.id.0, c), found);
+        found
+    }
+
+    fn advance_width(&mut self, face: &Face, label: &str, em: f32) -> f32 {
+        // `width_in` measures at the quantised size, so the key is the quantised em's bits.
+        let inner = self.width.entry((face.id.0, text::quantise(em).to_bits())).or_default();
+        if let Some(&w) = inner.get(label) {
+            return w;
+        }
+        let w = text::width_in(face.id, label, em);
+        if inner.len() >= 1024 {
+            inner.clear();
+        }
+        inner.insert(label.to_string(), w);
+        w
+    }
 }
 
 /// Gives every label its face and moves it to where 1.x drew it. The scene says text as that
@@ -106,57 +171,62 @@ fn has(face: &Face, c: char) -> bool {
 /// triangle after a list's label.
 fn typeset(scene: &mut Scene, mono: bool) {
     let fonts = fonts();
-    let mut out = Vec::with_capacity(scene.cmds.len() * 2);
-    for cmd in scene.cmds.drain(..) {
-        let Cmd::Text { at, text: label, color, size, center } = cmd else {
-            out.push(cmd);
-            continue;
-        };
-        let (label, arrow) = label.strip_prefix(RESET_ARROW).map_or((label.as_str(), false), |rest| (rest, true));
-        let (label, triangle) = label.strip_suffix(LIST_TRIANGLE).map_or((label, false), |rest| (rest, true));
-        let own = if mono {
-            &fonts.mono
-        } else if size >= 15.0 {
-            &fonts.wide
-        } else {
-            &fonts.narrow
-        };
-        let face = if label.chars().all(|c| has(own, c)) { own } else { &fonts.symbols };
-        let top = if center { -0.475 } else { -0.775 };
-        let baseline = at.y + (top + face.rise) * size;
-        let em = size * face.em;
-        // A symbol takes its place in the line: the label moves aside so the two stay centred together.
-        let symbol = if arrow || triangle { 1.1 * size } else { 0.0 };
-        let width = if center || triangle { text::width_in(face.id, label, em) } else { 0.0 };
-        let left = if center { at.x - (width + symbol) * 0.5 } else { at.x } + if arrow { symbol } else { 0.0 };
-        let middle = baseline - 0.33 * em;
-        if arrow {
-            let (c, r) = (Point::new(left - 0.7 * size, middle), 0.3 * size);
-            let (from, to) = (-1.0f32, 3.9f32);
-            out.push(Cmd::StrokeArc { center: c, radius: r, from, to, color, width: 0.1 * size });
-            let tip = Point::new(c.x + r * from.cos(), c.y + r * from.sin());
-            let (ahead, across) = (Point::new(from.sin(), -from.cos()), Point::new(from.cos(), from.sin()));
-            let h = 0.3 * size;
-            out.push(Cmd::FillPoly {
-                pts: vec![tip.add(ahead.mul(h)), tip.add(across.mul(h * 0.6)), tip.sub(across.mul(h * 0.6))],
-                top: color,
-                bottom: color,
-                diagonal: false,
-            });
+    TYPE_SET.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        let mut out = Vec::with_capacity(scene.cmds.len() * 2);
+        for cmd in scene.cmds.drain(..) {
+            let Cmd::Text { at, text, color, size, center } = cmd else {
+                out.push(cmd);
+                continue;
+            };
+            let (label, arrow) = text.strip_prefix(RESET_ARROW).map_or((text.as_str(), false), |rest| (rest, true));
+            let (label, triangle) = label.strip_suffix(LIST_TRIANGLE).map_or((label, false), |rest| (rest, true));
+            let own = if mono {
+                &fonts.mono
+            } else if size >= 15.0 {
+                &fonts.wide
+            } else {
+                &fonts.narrow
+            };
+            let face = if label.chars().all(|c| cache.has_glyph(own, c)) { own } else { &fonts.symbols };
+            let top = if center { -0.475 } else { -0.775 };
+            let baseline = at.y + (top + face.rise) * size;
+            let em = size * face.em;
+            // A symbol takes its place in the line: the label moves aside so the two stay centred together.
+            let symbol = if arrow || triangle { 1.1 * size } else { 0.0 };
+            let width = if center || triangle { cache.advance_width(face, label, em) } else { 0.0 };
+            let left = if center { at.x - (width + symbol) * 0.5 } else { at.x } + if arrow { symbol } else { 0.0 };
+            let middle = baseline - 0.33 * em;
+            if arrow {
+                let (c, r) = (Point::new(left - 0.7 * size, middle), 0.3 * size);
+                let (from, to) = (-1.0f32, 3.9f32);
+                out.push(Cmd::StrokeArc { center: c, radius: r, from, to, color, width: 0.1 * size });
+                let tip = Point::new(c.x + r * from.cos(), c.y + r * from.sin());
+                let (ahead, across) = (Point::new(from.sin(), -from.cos()), Point::new(from.cos(), from.sin()));
+                let h = 0.3 * size;
+                out.push(Cmd::FillPoly {
+                    pts: vec![tip.add(ahead.mul(h)), tip.add(across.mul(h * 0.6)), tip.sub(across.mul(h * 0.6))],
+                    top: color,
+                    bottom: color,
+                    diagonal: false,
+                });
+            }
+            if triangle {
+                let (x, h) = (left + width + 0.5 * size, 0.2 * size);
+                out.push(Cmd::FillPoly {
+                    pts: vec![Point::new(x, middle - h), Point::new(x + 4.0 * h, middle - h), Point::new(x + 2.0 * h, middle + h)],
+                    top: color,
+                    bottom: color,
+                    diagonal: false,
+                });
+            }
+            // With no symbol stripped the label is the whole string: move it instead of copying.
+            let text = if arrow || triangle { label.to_string() } else { text };
+            out.push(Cmd::Font(face.id));
+            out.push(Cmd::Text { at: Point::new(left, baseline - text::MIDDLE * em), text, color, size: em, center: false });
         }
-        if triangle {
-            let (x, h) = (left + width + 0.5 * size, 0.2 * size);
-            out.push(Cmd::FillPoly {
-                pts: vec![Point::new(x, middle - h), Point::new(x + 4.0 * h, middle - h), Point::new(x + 2.0 * h, middle + h)],
-                top: color,
-                bottom: color,
-                diagonal: false,
-            });
-        }
-        out.push(Cmd::Font(face.id));
-        out.push(Cmd::Text { at: Point::new(left, baseline - text::MIDDLE * em), text: label.to_string(), color, size: em, center: false });
-    }
-    scene.cmds = out;
+        scene.cmds = out;
+    });
 }
 
 // ---- the lists ----------------------------------------------------------------------------------
@@ -633,6 +703,28 @@ mod tests {
             }
         }
         assert!(labels > 1000);
+    }
+
+    /// `typeset` emits the same commands with a cold cache as with a warm one, on every page,
+    /// skin and with a list open (the drawn symbols included).
+    #[test]
+    fn typeset_is_identical_with_a_cold_and_a_warm_cache() {
+        let mut editor = RadarVuEditor::new(EditorHost::detached());
+        for skin in 0..6 {
+            for mode in [0.0, 1.0] {
+                editor.param_changed(idx::SKIN, skin as f32);
+                editor.param_changed(idx::MODE, mode);
+                let palette = skin::palette(skin);
+                let mut scene = radarvu_dsp::paint(&mut editor.meter);
+                Menu::new(idx::TARGET, 2, 1.5).paint(&mut scene, palette);
+                let mut cold = scene.clone();
+                let mut warm = scene;
+                TYPE_SET.with(|c| *c.borrow_mut() = TypeSetCache::default());
+                typeset(&mut cold, palette.mono);
+                typeset(&mut warm, palette.mono);
+                assert_eq!(cold.cmds, warm.cmds, "the cache changed the output (skin {skin}, mode {mode})");
+            }
+        }
     }
 
     /// A centred label with a drawn symbol stays centred on its chip.
