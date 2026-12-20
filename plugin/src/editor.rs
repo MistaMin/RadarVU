@@ -17,9 +17,10 @@ use openplugin::core::editor::{AccessAction, AccessNode, AccessRange, AccessRole
 use openplugin::core::{Editor, EditorHost, EditorState, Frame};
 use openplugin::dri::goodlookindri::color::Color;
 use openplugin::dri::goodlookindri::scene::{Cmd, FontId, Point, Rect, Scene};
-use openplugin::dri::{text, DrawList, SceneCanvas};
+use openplugin::dri::{text, SceneCanvas};
 use radarvu_dsp::{chips, hit, paint_layers, skin, Meter, VIEW_H as H, VIEW_W as W};
 
+use crate::fast_raster::FastRaster;
 use crate::params::{defaults, idx, COUNT, PARAMS};
 use crate::{setup_of, Shared};
 
@@ -314,6 +315,7 @@ pub struct RadarVuEditor {
     size: (u32, u32),
     zoom: f32,
     canvas: SceneCanvas,
+    raster: FastRaster,
     menu: Option<Menu>,
     /// The parameter the text field is open for, and the request the view has not taken yet.
     typing: Option<usize>,
@@ -341,6 +343,7 @@ impl RadarVuEditor {
             size: (W as u32, H as u32),
             zoom: 1.0,
             canvas,
+            raster: FastRaster::new(),
             menu: None,
             typing: None,
             text_request: None,
@@ -618,7 +621,7 @@ impl Editor for RadarVuEditor {
             }
         }
         if self.cached_key == Some(key) {
-            return self.canvas.frame_damaged(density, still_key, |_| {}, |_| {}, Some(&[]));
+            return Frame::new(&self.raster.pixels, self.raster.width, self.raster.height);
         }
         let palette = skin::palette(self.v[idx::SKIN] as i32);
         // What only a setting changes is rasterised once and kept; the moving parts are drawn over it.
@@ -627,11 +630,17 @@ impl Editor for RadarVuEditor {
             menu.paint(&mut moving, palette);
         }
         typeset(&mut moving, palette.mono);
-        let layer = move |list: &mut DrawList| {
-            typeset(&mut still, palette.mono);
-            list.append(still);
-        };
-        let frame = self.canvas.frame_layered(density, still_key, layer, |list| list.append(moving));
+        let frame = self.raster.frame_layered(
+            density,
+            W,
+            H,
+            still_key,
+            |scene| {
+                typeset(&mut still, palette.mono);
+                scene.cmds.append(&mut still.cmds);
+            },
+            &moving,
+        );
         self.cached_key = Some(key);
         frame
     }
