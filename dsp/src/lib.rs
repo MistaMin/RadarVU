@@ -161,10 +161,8 @@ fn peak_colour(v: f32, ceiling: f32, p: Palette) -> Color {
 
 fn db_text(v: f32) -> String {
     if v <= -100.0 { "−−.−".to_string() }
-    else {
-        let s = format!("{:.1}", v.abs());
-        if v < -0.049 { format!("−{s}") } else { s }
-    }
+    else if v < -0.049 { format!("−{:.1}", v.abs()) }
+    else { format!("{:.1}", v.abs()) }
 }
 
 /// The header chips, shared by the drawing code and the click hit-test so the two cannot drift.
@@ -692,17 +690,24 @@ fn chip(s: &mut Scene, p: Palette, r: Rect, label: &str, on: bool) {
 }
 
 fn paint_header(s: &mut Scene, m: &Meter) {
+    use std::fmt::Write as _;
     let p = skin::palette(m.skin);
     s.fill_rect(Rect::new(0.0, 0.0, VIEW_W, HEADER_H), p.header, p.header, true);
     s.line(Point::new(0.0, HEADER_H - 0.5), Point::new(VIEW_W, HEADER_H - 0.5), p.panel_edge, 1.0);
     s.text(Point::new(24.0, 27.0), "RADARVU", p.bright, 20.0, false);
     s.text(Point::new(26.0, 39.0), "METER · LUFS", p.label, 10.0, false);
     let [meter, reference, target, ceiling, window, fill, fft, reset, radar, spec, _, _] = chips();
-    chip(s, p, meter, &format!("METER {}", extra::kind_name(m.kind)), false);
-    chip(s, p, reference, &format!("REF {}", db_text(m.reference_db)), false);
-    chip(s, p, target, &format!("TARGET {} LUFS", db_text(m.target)), false);
-    chip(s, p, ceiling, &format!("CEILING {} dBTP", db_text(m.ceiling)), false);
-    chip(s, p, window, &format!("SWEEP {} s", m.window.round() as i32), false);
+    let mut buf = String::with_capacity(64);
+    buf.clear(); write!(buf, "METER {}", extra::kind_name(m.kind)).unwrap();
+    chip(s, p, meter, &buf, false);
+    buf.clear(); write!(buf, "REF {}", db_text(m.reference_db)).unwrap();
+    chip(s, p, reference, &buf, false);
+    buf.clear(); write!(buf, "TARGET {} LUFS", db_text(m.target)).unwrap();
+    chip(s, p, target, &buf, false);
+    buf.clear(); write!(buf, "CEILING {} dBTP", db_text(m.ceiling)).unwrap();
+    chip(s, p, ceiling, &buf, false);
+    buf.clear(); write!(buf, "SWEEP {} s", m.window.round() as i32).unwrap();
+    chip(s, p, window, &buf, false);
     chip(s, p, fill, "FILL", m.fill_on);
     chip(s, p, fft, "FFT", m.fft_on);
     chip(s, p, reset, "↺ RESET", false);
@@ -711,12 +716,16 @@ fn paint_header(s: &mut Scene, m: &Meter) {
 }
 
 fn paint_preferences(s: &mut Scene, m: &Meter) {
+    use std::fmt::Write as _;
     let p = skin::palette(m.skin);
     let controls = chips();
     s.text(Point::new(633.0, 498.0), "RADAR RESOLUTION", p.label, 9.0, false);
     s.text(Point::new(815.0, 498.0), "COLOUR SKIN", p.label, 9.0, false);
-    chip(s, p, controls[10], &format!("POINTS {}  ▾", m.history_len), false);
-    chip(s, p, controls[11], &format!("{}  ▾", skin::NAMES[m.skin as usize]), false);
+    let mut buf = String::with_capacity(64);
+    buf.clear(); write!(buf, "POINTS {}  ▾", m.history_len).unwrap();
+    chip(s, p, controls[10], &buf, false);
+    buf.clear(); write!(buf, "{}  ▾", skin::NAMES[m.skin as usize]).unwrap();
+    chip(s, p, controls[11], &buf, false);
 }
 
 fn paint_tp_scale(still: &mut Scene, s: &mut Scene, p: Palette, cell: Rect, tp: f32, ceiling: f32) {
@@ -773,7 +782,7 @@ fn paint_readouts(still: &mut Scene, s: &mut Scene, m: &Meter) {
         still.fill_round(cell, p.panel_radius.min(9.0), p.cell, p.cell_bottom, true);
         still.stroke_round(cell, p.panel_radius.min(9.0), p.panel_edge, 1.0);
         still.text(Point::new(648.0, y + 21.0), label, p.label, 11.0, false);
-        s.text(Point::new(646.0, y + 58.0), &text, colour, 30.0, false);
+        s.text(Point::new(646.0, y + 58.0), text, colour, 30.0, false);
         if is_tp {
             paint_tp_scale(still, s, p, cell, r.true_peak, m.ceiling);
         } else {
@@ -1009,11 +1018,11 @@ fn paint_meter_readout(still: &mut Scene, s: &mut Scene, m: &Meter) {
     let cur = m.radar_reading();
     let peak = m.peak_db(0).max(m.peak_db(1));
     let head = format!("{} {}", extra::kind_name(m.kind), extra::signed_db(cur));
-    s.text(Point::new(170.0, 524.0), &head, meter_colour(cur, p), 22.0, false);
-    s.text(Point::new(414.0, 517.0), &format!("PK {}", extra::signed_db(peak)), p.bright, 16.0, false);
+    s.text(Point::new(170.0, 524.0), head, meter_colour(cur, p), 22.0, false);
+    s.text(Point::new(414.0, 517.0), format!("PK {}", extra::signed_db(peak)), p.bright, 16.0, false);
     phase_gauge(still, s, p, Rect::new(170.0, 536.0, 220.0, 10.0), m.correlation);
     if m.overs > 0 {
-        s.text(Point::new(414.0, 535.0), &format!("OVER {}", m.overs), p.amber, 11.0, false);
+        s.text(Point::new(414.0, 535.0), format!("OVER {}", m.overs), p.amber, 11.0, false);
     }
     if m.any_clip() {
         s.text(Point::new(510.0, 535.0), "CLIP", p.red, 11.0, false);
