@@ -67,39 +67,56 @@ const TP_FIR: [[f64; 4]; 12] = [
 ];
 
 /// Counts and energies of block loudness values in 0.01 LU bins, for the gated statistics.
-struct Histogram { count: Vec<u32>, energy: Vec<f64> }
+struct Histogram {
+    count: Vec<u32>,
+    energy: Vec<f64>,
+    /// Populated bins sit in `lo..hi`; empty when `lo >= hi`.
+    lo: usize,
+    hi: usize,
+}
 
 impl Histogram {
-    fn new() -> Self { Self { count: vec![0; BINS], energy: vec![0.0; BINS] } }
-    fn clear(&mut self) { self.count.iter_mut().for_each(|c| *c = 0); self.energy.iter_mut().for_each(|e| *e = 0.0); }
+    fn new() -> Self { Self { count: vec![0; BINS], energy: vec![0.0; BINS], lo: BINS, hi: 0 } }
+    fn clear(&mut self) {
+        if self.lo < self.hi {
+            self.count[self.lo..self.hi].fill(0);
+            self.energy[self.lo..self.hi].fill(0.0);
+        }
+        self.lo = BINS;
+        self.hi = 0;
+    }
     fn add(&mut self, loudness: f64, z: f64) {
         if loudness <= ABS_GATE { return; }
         let i = (((loudness - ABS_GATE) / BIN_LU) as usize).min(BINS - 1);
         self.count[i] += 1;
         self.energy[i] += z;
+        self.lo = self.lo.min(i);
+        self.hi = self.hi.max(i + 1);
     }
     /// First bin above the threshold that sits `rel` LU below the absolute-gated mean, or None when empty.
     fn relative_start(&self, rel: f64) -> Option<usize> {
-        let (n, e) = self.count.iter().zip(&self.energy).fold((0u64, 0.0f64), |a, (c, e)| (a.0 + *c as u64, a.1 + e));
+        let (n, e) = (self.lo..self.hi).fold((0u64, 0.0f64), |a, i| (a.0 + self.count[i] as u64, a.1 + self.energy[i]));
         if n == 0 { return None; }
         let threshold = OFFSET + 10.0 * (e / n as f64).log10() + rel;
         Some((((threshold - ABS_GATE) / BIN_LU).floor() + 1.0).clamp(0.0, BINS as f64) as usize)
     }
     fn integrated(&self) -> Option<f64> {
         let start = self.relative_start(-10.0)?;
-        let (n, e) = (start..BINS).fold((0u64, 0.0f64), |a, i| (a.0 + self.count[i] as u64, a.1 + self.energy[i]));
+        let (n, e) = (start.max(self.lo)..self.hi).fold((0u64, 0.0f64), |a, i| (a.0 + self.count[i] as u64, a.1 + self.energy[i]));
         if n == 0 { return None; }
         Some(OFFSET + 10.0 * (e / n as f64).log10())
     }
     fn range(&self) -> Option<f64> {
         let start = self.relative_start(-20.0)?;
-        let n: u64 = self.count[start..].iter().map(|c| *c as u64).sum();
+        let from = start.max(self.lo);
+        if from >= self.hi { return None; }
+        let n: u64 = self.count[from..self.hi].iter().map(|c| *c as u64).sum();
         if n == 0 { return None; }
         let pick = |percent: f64| -> f64 {
             // Tech 3342 reference: sorted(round((n - 1) * p / 100 + 1)), one-based.
             let rank = (((n - 1) as f64) * percent / 100.0 + 1.0).round() as u64;
             let mut seen = 0u64;
-            for i in start..BINS {
+            for i in from..self.hi {
                 seen += self.count[i] as u64;
                 if seen >= rank { return ABS_GATE + (i as f64 + 0.5) * BIN_LU; }
             }
