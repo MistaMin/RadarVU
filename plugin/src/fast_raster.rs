@@ -212,23 +212,112 @@ fn pixel_span(lo: f32, hi: f32, limit: usize) -> (usize, usize) {
 }
 
 #[inline]
-fn mark_row(bits: &mut [u64], words: usize, y: usize, x0: usize, x1: usize) {
+fn mark_word(bits: &mut [u64], dirty_words: &mut Vec<u32>, idx: usize, packed: u32, mask: u64) {
+    let before = bits[idx];
+    let after = before | mask;
+    if before == 0 && after != 0 {
+        dirty_words.push(packed);
+    }
+    bits[idx] = after;
+}
+
+#[inline]
+fn mark_row(bits: &mut [u64], dirty_words: &mut Vec<u32>, words: usize, y: usize, x0: usize, x1: usize) {
     if x1 <= x0 {
         return;
     }
     let base = y * words;
     let w0 = x0 >> 6;
     let w1 = (x1 - 1) >> 6;
+    let pack = |w: usize| ((y as u32) << 16) | w as u32;
     let start_mask = u64::MAX << (x0 & 63);
     let end_mask = if (x1 & 63) == 0 { u64::MAX } else { (1u64 << (x1 & 63)) - 1 };
     if w0 == w1 {
-        bits[base + w0] |= start_mask & end_mask;
+        mark_word(bits, dirty_words, base + w0, pack(w0), start_mask & end_mask);
     } else {
-        bits[base + w0] |= start_mask;
+        mark_word(bits, dirty_words, base + w0, pack(w0), start_mask);
         for w in (w0 + 1)..w1 {
-            bits[base + w] = u64::MAX;
+            mark_word(bits, dirty_words, base + w, pack(w), u64::MAX);
         }
-        bits[base + w1] |= end_mask;
+        mark_word(bits, dirty_words, base + w1, pack(w1), end_mask);
+    }
+}
+
+#[inline]
+fn segment_row_span(a: Point, vx: f32, vy: f32, len: f64, l2: f32, rmax: f32, py: f32, sx0: usize, sx1: usize, width: usize) -> (usize, usize) {
+    if vy != 0.0 && l2 > 0.0 {
+        let pyd = py as f64;
+        let x_line = a.x as f64 + (vx as f64) * (pyd - a.y as f64) / (vy as f64);
+        let half = rmax as f64 * len / (vy as f64).abs();
+        if x_line.is_finite() && half.is_finite() {
+            let lo_f = (x_line - half - 0.5).floor() - 1.0;
+            let hi_f = (x_line + half - 0.5).ceil() + 1.0;
+            let lo = lo_f.clamp(0.0, width as f64) as usize;
+            let hi = hi_f.clamp(0.0, width as f64) as usize;
+            return (lo.max(sx0), hi.min(sx1));
+        }
+    }
+    (sx0, sx1)
+}
+
+/// Fast path for one straight segment (`Line`, two-point `StrokePoly`).
+#[allow(clippy::too_many_arguments)]
+fn stroke_single(
+    pixels: &mut [u32],
+    width: usize,
+    height: usize,
+    clips: &[Clip],
+    a: Point,
+    b: Point,
+    hw: f32,
+    color: Color,
+    dirty: &mut [u64],
+    dirty_words: &mut Vec<u32>,
+    words: usize,
+) {
+    let margin = 0.05f32;
+    let rmax = hw + 0.5 + margin;
+    let qmax = rmax * rmax;
+    let (sx0, sx1) = pixel_span(a.x.min(b.x) - rmax, a.x.max(b.x) + rmax, width);
+    let (sy0, sy1) = pixel_span(a.y.min(b.y) - rmax, a.y.max(b.y) + rmax, height);
+    if sx0 >= sx1 || sy0 >= sy1 {
+        return;
+    }
+    let (vx, vy) = (b.x - a.x, b.y - a.y);
+    let l2 = vx * vx + vy * vy;
+    let len = ((vx as f64) * (vx as f64) + (vy as f64) * (vy as f64)).sqrt();
+    let (ix0, ix1, iy0, iy1) = clip_interior(clips, width, height);
+    for y in sy0..sy1 {
+        let py = y as f32 + 0.5;
+        let (xa, xb) = segment_row_span(a, vx, vy, len, l2, rmax, py, sx0, sx1, width);
+        if xa >= xb {
+            continue;
+        }
+        mark_row(dirty, dirty_words, words, y, xa, xb);
+        let wy = py - a.y;
+        let row_in = py >= iy0 && py <= iy1;
+        let row = y * width;
+        for x in xa..xb {
+            let px = x as f32 + 0.5;
+            let wx = px - a.x;
+            let t = if l2 > 0.0 { ((wx * vx + wy * vy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            let dx = wx - vx * t;
+            let dy = wy - vy * t;
+            let q = dx * dx + dy * dy;
+            if q > qmax {
+                continue;
+            }
+            let d = q.sqrt();
+            let shape_cov = (0.5 - (d - hw)).clamp(0.0, 1.0);
+            if shape_cov <= 0.0 {
+                continue;
+            }
+            let cov = if row_in && px >= ix0 && px <= ix1 { shape_cov } else { shape_cov * clip_coverage(clips, px, py) };
+            if cov <= 0.0 {
+                continue;
+            }
+            blend(&mut pixels[row + x], color, cov);
+        }
     }
 }
 
@@ -250,6 +339,7 @@ fn stroke_path(
     scratch: &mut Vec<f32>,
     touched: &mut Vec<(u32, u32)>,
     dirty: &mut [u64],
+    dirty_words: &mut Vec<u32>,
     words: usize,
 ) {
     let n = pts.len();
@@ -288,26 +378,11 @@ fn stroke_path(
         let len = ((vx as f64) * (vx as f64) + (vy as f64) * (vy as f64)).sqrt();
         for y in sy0..sy1 {
             let py = y as f32 + 0.5;
-            let (xa, xb) = if vy != 0.0 && l2 > 0.0 {
-                let pyd = py as f64;
-                let x_line = a.x as f64 + (vx as f64) * (pyd - a.y as f64) / (vy as f64);
-                let half = rmax as f64 * len / (vy as f64).abs();
-                if x_line.is_finite() && half.is_finite() {
-                    let lo_f = (x_line - half - 0.5).floor() - 1.0;
-                    let hi_f = (x_line + half - 0.5).ceil() + 1.0;
-                    let lo = lo_f.clamp(0.0, width as f64) as usize;
-                    let hi = hi_f.clamp(0.0, width as f64) as usize;
-                    (lo.max(sx0), hi.min(sx1))
-                } else {
-                    (sx0, sx1)
-                }
-            } else {
-                (sx0, sx1)
-            };
+            let (xa, xb) = segment_row_span(a, vx, vy, len, l2, rmax, py, sx0, sx1, width);
             if xa >= xb {
                 continue;
             }
-            mark_row(dirty, words, y, xa, xb);
+            mark_row(dirty, dirty_words, words, y, xa, xb);
             let wy = py - a.y;
             let row = (y - by0) * bw;
             for x in xa..xb {
@@ -579,6 +654,7 @@ pub struct FastRaster {
     touched: Vec<(u32, u32)>,
     pts_buf: Vec<Point>,
     dirty: Vec<u64>,
+    dirty_words: Vec<u32>,
     words: usize,
 }
 
@@ -597,6 +673,7 @@ impl FastRaster {
             touched: Vec::new(),
             pts_buf: Vec::new(),
             dirty: Vec::new(),
+            dirty_words: Vec::new(),
             words: 0,
         }
     }
@@ -621,6 +698,7 @@ impl FastRaster {
             self.pixels = vec![0; w * h];
             self.words = (w + 63) / 64;
             self.dirty = vec![0; h * self.words];
+            self.dirty_words.clear();
         }
         let wanted = (key, w, h, scale.to_bits());
         let layer_ready = self.layer_for == Some(wanted);
@@ -635,29 +713,35 @@ impl FastRaster {
             self.layer_for = Some(wanted);
         } else if self.layered {
             let (w, h) = (self.width, self.height);
-            let marked: usize = self.dirty.iter().map(|word| word.count_ones() as usize).sum();
+            let marked: usize = self
+                .dirty_words
+                .iter()
+                .map(|&p| {
+                    let y = (p >> 16) as usize;
+                    let wi = (p & 0xffff) as usize;
+                    self.dirty[y * self.words + wi].count_ones() as usize
+                })
+                .sum();
             if marked * 2 > h * self.words {
                 self.pixels.copy_from_slice(&self.layer);
             } else {
-                let words = self.words;
-                for y in 0..h {
+                for &packed in &self.dirty_words {
+                    let y = (packed >> 16) as usize;
+                    let wi = (packed & 0xffff) as usize;
                     let row = y * w;
-                    let base = y * words;
-                    for wi in 0..words {
-                        let mut word = self.dirty[base + wi];
-                        while word != 0 {
-                            let start = word.trailing_zeros() as usize;
-                            let len = (!(word >> start)).trailing_zeros() as usize;
-                            let x0 = (wi << 6) + start;
-                            let x1 = (x0 + len).min(w);
-                            if x1 > x0 {
-                                self.pixels[row + x0..row + x1].copy_from_slice(&self.layer[row + x0..row + x1]);
-                            }
-                            if start + len >= 64 {
-                                word = 0;
-                            } else {
-                                word &= !(((1u64 << len) - 1) << start);
-                            }
+                    let mut word = self.dirty[y * self.words + wi];
+                    while word != 0 {
+                        let start = word.trailing_zeros() as usize;
+                        let len = (!(word >> start)).trailing_zeros() as usize;
+                        let x0 = (wi << 6) + start;
+                        let x1 = (x0 + len).min(w);
+                        if x1 > x0 {
+                            self.pixels[row + x0..row + x1].copy_from_slice(&self.layer[row + x0..row + x1]);
+                        }
+                        if start + len >= 64 {
+                            word = 0;
+                        } else {
+                            word &= !(((1u64 << len) - 1) << start);
                         }
                     }
                 }
@@ -684,7 +768,7 @@ impl FastRaster {
         if x1 > x0 && y1 > y0 {
             let words = self.words;
             for y in y0..y1 {
-                mark_row(&mut self.dirty, words, y, x0, x1);
+                mark_row(&mut self.dirty, &mut self.dirty_words, words, y, x0, x1);
             }
         }
         if x1 <= x0 || y1 <= y0 {
@@ -751,12 +835,32 @@ impl FastRaster {
                 if op == 1.0 {
                     let xs = (ox + ilo as i64) as usize;
                     let xe = (ox + ihi as i64) as usize;
-                    for (k, (p, dst)) in img_row[ilo..ihi].iter().copied().zip(&mut self.pixels[row_off + xs..row_off + xe]).enumerate() {
-                        if p != 0 {
-                            row_lo = row_lo.min(ilo + k);
-                            row_hi = row_hi.max(ilo + k + 1);
-                            blend_img_px_k1(dst, p);
+                    let src = &img_row[ilo..ihi];
+                    let dsts = &mut self.pixels[row_off + xs..row_off + xe];
+                    let mut k0 = 0usize;
+                    while k0 + 8 <= src.len() {
+                        let c = &src[k0..k0 + 8];
+                        if (c[0] | c[1] | c[2] | c[3] | c[4] | c[5] | c[6] | c[7]) != 0 {
+                            for j in 0..8 {
+                                let p = c[j];
+                                if p != 0 {
+                                    let idx = k0 + j;
+                                    row_lo = row_lo.min(ilo + idx);
+                                    row_hi = row_hi.max(ilo + idx + 1);
+                                    blend_img_px_k1(&mut dsts[idx], p);
+                                }
+                            }
                         }
+                        k0 += 8;
+                    }
+                    while k0 < src.len() {
+                        let p = src[k0];
+                        if p != 0 {
+                            row_lo = row_lo.min(ilo + k0);
+                            row_hi = row_hi.max(ilo + k0 + 1);
+                            blend_img_px_k1(&mut dsts[k0], p);
+                        }
+                        k0 += 1;
                     }
                 } else {
                     for i in ilo..ihi {
@@ -779,7 +883,7 @@ impl FastRaster {
                     }
                 }
                 if row_lo < row_hi {
-                    mark_row(&mut self.dirty, self.words, py_i as usize, (ox + row_lo as i64) as usize, (ox + row_hi as i64) as usize);
+                    mark_row(&mut self.dirty, &mut self.dirty_words, self.words, py_i as usize, (ox + row_lo as i64) as usize, (ox + row_hi as i64) as usize);
                 }
             }
             return;
@@ -802,7 +906,7 @@ impl FastRaster {
         if x1 > x0 && y1 > y0 {
             let words = self.words;
             for y in y0..y1 {
-                mark_row(&mut self.dirty, words, y, x0, x1);
+                mark_row(&mut self.dirty, &mut self.dirty_words, words, y, x0, x1);
             }
         }
         let (ix0, ix1, iy0, iy1) = clip_interior(clips, self.width, self.height);
@@ -825,7 +929,12 @@ impl FastRaster {
     }
 
     fn replay(&mut self, scene: &Scene, s: f32) {
-        self.dirty.fill(0);
+        let words = self.words;
+        for packed in self.dirty_words.drain(..) {
+            let y = (packed >> 16) as usize;
+            let wi = (packed & 0xffff) as usize;
+            self.dirty[y * words + wi] = 0;
+        }
         let mut clips: Vec<Clip> = Vec::new();
         let mut font = FontId::DEFAULT;
         for cmd in &scene.cmds {
@@ -868,21 +977,17 @@ impl FastRaster {
                 Cmd::Line { a, b, color, width } => {
                     let (a, b) = (a.mul(s), b.mul(s));
                     let hw = (width * s).max(1.0) * 0.5;
-                    self.pts_buf.clear();
-                    self.pts_buf.push(a);
-                    self.pts_buf.push(b);
-                    stroke_path(
+                    stroke_single(
                         &mut self.pixels,
                         self.width,
                         self.height,
                         &clips,
-                        &self.pts_buf,
-                        false,
+                        a,
+                        b,
                         hw,
                         *color,
-                        &mut self.scratch,
-                        &mut self.touched,
                         &mut self.dirty,
+                        &mut self.dirty_words,
                         self.words,
                     );
                 }
@@ -899,9 +1004,25 @@ impl FastRaster {
                     if pts.len() < 2 {
                         continue;
                     }
+                    let hw = (width * s).max(1.0) * 0.5;
+                    if !*closed && pts.len() == 2 {
+                        stroke_single(
+                            &mut self.pixels,
+                            self.width,
+                            self.height,
+                            &clips,
+                            pts[0].mul(s),
+                            pts[1].mul(s),
+                            hw,
+                            *color,
+                            &mut self.dirty,
+                            &mut self.dirty_words,
+                            self.words,
+                        );
+                        continue;
+                    }
                     self.pts_buf.clear();
                     self.pts_buf.extend(pts.iter().map(|p| p.mul(s)));
-                    let hw = (width * s).max(1.0) * 0.5;
                     stroke_path(
                         &mut self.pixels,
                         self.width,
@@ -914,6 +1035,7 @@ impl FastRaster {
                         &mut self.scratch,
                         &mut self.touched,
                         &mut self.dirty,
+                        &mut self.dirty_words,
                         self.words,
                     );
                 }
@@ -938,6 +1060,7 @@ impl FastRaster {
                         &mut self.scratch,
                         &mut self.touched,
                         &mut self.dirty,
+                        &mut self.dirty_words,
                         self.words,
                     );
                 }
@@ -957,7 +1080,7 @@ impl FastRaster {
                             if gx1 > gx0 && gy1 > gy0 {
                                 let words = self.words;
                                 for y in gy0..gy1 {
-                                    mark_row(&mut self.dirty, words, y as usize, gx0 as usize, gx1 as usize);
+                                    mark_row(&mut self.dirty, &mut self.dirty_words, words, y as usize, gx0 as usize, gx1 as usize);
                                 }
                             }
                         }
