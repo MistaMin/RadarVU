@@ -221,6 +221,9 @@ pub struct Meter {
     clean: Vec<f32>,
     /// Made by the first radar paint with the fill on, for the density it is painted at.
     scope_lut: Option<ScopeLut>,
+    fill_radius: Vec<f32>,
+    fill_colours: Vec<Color>,
+    fill_pixels: Vec<u32>,
     /// The loudness readings of the meter this one shows; `None` on a meter that measures.
     shown: Option<loudness::Readings>,
     fill_on: bool,
@@ -303,6 +306,9 @@ impl Meter {
             scratch: Vec::with_capacity(CHUNK),
             clean: vec![0.0; CHUNK * MAX_CHANNELS],
             scope_lut: None,
+            fill_radius: Vec::new(),
+            fill_colours: Vec::new(),
+            fill_pixels: Vec::new(),
             shown: None,
             fill_on: true,
             fft_on: true,
@@ -860,7 +866,8 @@ struct ScopeLut {
     x0: usize,
     y0: usize,
     side: usize,
-    polar: Vec<(f32, f32)>,
+    turn: Vec<f32>,
+    dist: Vec<f32>,
 }
 
 impl ScopeLut {
@@ -869,15 +876,61 @@ impl ScopeLut {
         let x0 = ((SCOPE_CX - reach) * density).floor().max(0.0) as usize;
         let y0 = ((SCOPE_CY - reach) * density).floor().max(0.0) as usize;
         let side = (2.0 * reach * density).ceil() as usize + 1;
-        let mut polar = Vec::with_capacity(side * side);
+        let mut turn = Vec::with_capacity(side * side);
+        let mut dist = Vec::with_capacity(side * side);
         for y in 0..side {
             for x in 0..side {
                 let dx = ((x0 + x) as f32 + 0.5) / density - SCOPE_CX;
                 let dy = SCOPE_CY - ((y0 + y) as f32 + 0.5) / density;
-                polar.push(((dy.atan2(dx) / std::f32::consts::TAU).rem_euclid(1.0), dx.hypot(dy)));
+                turn.push((dy.atan2(dx) / std::f32::consts::TAU).rem_euclid(1.0));
+                dist.push(dx.hypot(dy));
             }
         }
-        Self { density, x0, y0, side, polar }
+        Self { density, x0, y0, side, turn, dist }
+    }
+
+    /// Union of the axis-aligned bounds of the annular sector `radius` × `width` turns from `start`
+    /// and the centre, in design coordinates (x right, y down).
+    fn sector_bounds(b: &mut [f64; 4], cx: f64, cy: f64, start: f64, width: f64, radius: f64) {
+        let t0 = start.rem_euclid(1.0);
+        let mut add = |t: f64| {
+            let a = std::f64::consts::TAU * t;
+            let (s, c) = a.sin_cos();
+            let x = cx + radius * c;
+            let y = cy - radius * s;
+            b[0] = b[0].min(x);
+            b[1] = b[1].max(x);
+            b[2] = b[2].min(y);
+            b[3] = b[3].max(y);
+        };
+        add(t0);
+        add(t0 + width);
+        for cardinal in [0.0, 0.25, 0.5, 0.75] {
+            if width >= 1.0 || (cardinal - t0).rem_euclid(1.0) <= width {
+                add(cardinal);
+            }
+        }
+        b[0] = b[0].min(cx);
+        b[1] = b[1].max(cx);
+        b[2] = b[2].min(cy);
+        b[3] = b[3].max(cy);
+    }
+
+    /// Pixel index range `[x0, x1) × [y0, y1)` covering the design-space bounds plus a margin, for
+    /// the 1:1 blit (`density` equal to the LUT density).
+    fn crop_range(&self, bounds: [f64; 4]) -> (usize, usize, usize, usize) {
+        let (k, sx, sy) = (self.density as f64, self.x0 as f64, self.y0 as f64);
+        let margin = 4.0;
+        let xlo = ((bounds[0] - margin) * k - sx - 0.5).floor() as i64 - 2;
+        let xhi = ((bounds[1] + margin) * k - sx - 0.5).ceil() as i64 + 3;
+        let ylo = ((bounds[2] - margin) * k - sy - 0.5).floor() as i64 - 2;
+        let yhi = ((bounds[3] + margin) * k - sy - 0.5).ceil() as i64 + 3;
+        let side = self.side as i64;
+        let x0 = xlo.clamp(0, side) as usize;
+        let x1 = xhi.clamp(0, side) as usize;
+        let y0 = ylo.clamp(0, side) as usize;
+        let y1 = yhi.clamp(0, side) as usize;
+        (x0, x1, y0, y1)
     }
 }
 
@@ -892,33 +945,107 @@ fn trail_fill(m: &mut Meter, density: f32) -> (Image, Rect) {
     }
     let p = skin::palette(m.skin);
     let len = m.history_len;
-    let radius: Vec<f32> = (0..len).map(|i| extra::position(m.kind, m.history[(m.history_idx + i) % len]) * SCOPE_R).collect();
-    let colours: Vec<Color> = (0..len - 1).step_by(FILL_GROUP).map(|start| {
+    let mut radius = std::mem::take(&mut m.fill_radius);
+    let mut colours = std::mem::take(&mut m.fill_colours);
+    radius.clear();
+    colours.clear();
+    for i in 0..len {
+        radius.push(extra::position(m.kind, m.history[(m.history_idx + i) % len]) * SCOPE_R);
+    }
+    for start in (0..len - 1).step_by(FILL_GROUP) {
         let middle = (start + (start + FILL_GROUP).min(len - 1)) / 2;
         let heat = level_heat(extra::position(m.kind, m.history[(m.history_idx + middle) % len]), p);
         let t = middle as f32 / (len - 1) as f32;
-        heat.mix(p.screen, FILL_OLDEST_BG + (FILL_NEWEST_BG - FILL_OLDEST_BG) * t)
-    }).collect();
+        colours.push(heat.mix(p.screen, FILL_OLDEST_BG + (FILL_NEWEST_BG - FILL_OLDEST_BG) * t));
+    }
     let newest = (m.history_angle(len - 1) / std::f32::consts::TAU).rem_euclid(1.0);
     let lut = m.scope_lut.as_ref().expect("made above");
-    let mut pixels = vec![0u32; lut.side * lut.side];
-    for (out, (turn, distance)) in pixels.iter_mut().zip(&lut.polar) {
-        // The pixel's place among the points, oldest = 0. Below zero is the gap behind the oldest point.
-        let at = (len - 1) as f32 - (newest - turn).rem_euclid(1.0) * len as f32;
-        let i = (at.max(0.0) as usize).min(len - 2);
-        let edge = radius[i] + (radius[i + 1] - radius[i]) * (at - i as f32);
-        // Coverage: one device pixel of ramp at the outer edge and at the oldest spoke.
-        let outer = (edge - distance) * k + 0.5;
-        let spoke = at * std::f32::consts::TAU / len as f32 * distance * k + 0.5;
-        let cover = outer.min(spoke).clamp(0.0, 1.0);
-        if cover > 0.0 {
-            let c = colours[i / FILL_GROUP].0;
-            let ch = |shift: u32| (((c >> shift) & 255) as f32 * cover + 0.5) as u32;
-            *out = ((255.0 * cover + 0.5) as u32) << 24 | ch(16) << 16 | ch(8) << 8 | ch(0);
+    let finite = newest.is_finite() && radius.iter().all(|r| r.is_finite());
+    let (i0, i1, j0, j1) = if density == k && finite {
+        // The fill is nonzero only inside the active history wedge (plus the narrow gap ahead of
+        // the newest point, where the first segment extrapolates) and a pixel of the centre. Bound
+        // those exactly, then crop the image so the rasteriser blits only that box.
+        let len_f = len as f32;
+        let mut lo = usize::MAX;
+        let mut hi = 0usize;
+        let mut maxr = 0.0f32;
+        for i in 0..len - 1 {
+            if radius[i] > 0.0 || radius[i + 1] > 0.0 {
+                lo = lo.min(i);
+                hi = i;
+            }
+        }
+        for &r in &radius {
+            if r > maxr {
+                maxr = r;
+            }
+        }
+        let newest = newest as f64;
+        let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+        let slack = 1.0e-4;
+        if lo != usize::MAX {
+            let at_lo = lo as f32;
+            let at_hi = hi as f32 + 1.0;
+            let r_hi = (((len - 1) as f32 - at_lo) / len_f) as f64;
+            let r_lo = (((len - 1) as f32 - at_hi) / len_f).max(0.0) as f64;
+            ScopeLut::sector_bounds(&mut b, SCOPE_CX as f64, SCOPE_CY as f64, newest - r_hi - slack, r_hi - r_lo + 2.0 * slack, maxr as f64);
+        }
+        // Gap ahead of the newest point: at in (-1, 0), segment 0 extrapolated backwards.
+        let (r0, r1) = (radius[0] as f64, radius[1] as f64);
+        let a = r0 + 0.5 / k as f64;
+        let bcoef = r0 - r1;
+        let gap_r = if bcoef <= 0.0 {
+            a
+        } else {
+            let c = 0.5 * len as f64 / (std::f64::consts::TAU * k as f64);
+            let astar = (-a + (a * a + 4.0 * bcoef * c).sqrt()) / (2.0 * bcoef);
+            if astar >= 1.0 { (a + bcoef).min(c) } else { (a + (a * a + 4.0 * bcoef * c).sqrt()) / 2.0 }
+        };
+        ScopeLut::sector_bounds(&mut b, SCOPE_CX as f64, SCOPE_CY as f64, newest - slack, 1.0 / len as f64 + 2.0 * slack, gap_r);
+        lut.crop_range(b)
+    } else {
+        (0, lut.side, 0, lut.side)
+    };
+    let (bw, bh) = (i1 - i0, j1 - j0);
+    let mut pixels = std::mem::take(&mut m.fill_pixels);
+    pixels.clear();
+    pixels.resize(bw * bh, 0);
+    let side = lut.side;
+    let len_minus_1 = (len - 1) as f32;
+    let len_f = len as f32;
+    for y in j0..j1 {
+        let row = y * side;
+        let out_row = (y - j0) * bw;
+        for x in i0..i1 {
+            let turn = lut.turn[row + x];
+            let distance = lut.dist[row + x];
+            // The pixel's place among the points, oldest = 0. Below zero is the gap behind the oldest point.
+            let at = len_minus_1 - (newest - turn).rem_euclid(1.0) * len_f;
+            let i = (at.max(0.0) as usize).min(len - 2);
+            let edge = radius[i] + (radius[i + 1] - radius[i]) * (at - i as f32);
+            // Coverage: one device pixel of ramp at the outer edge and at the oldest spoke.
+            let outer = (edge - distance) * k + 0.5;
+            let spoke = at * std::f32::consts::TAU / len_f * distance * k + 0.5;
+            let cover = outer.min(spoke).clamp(0.0, 1.0);
+            if cover > 0.0 {
+                let c = colours[i / FILL_GROUP].0;
+                let ch = |shift: u32| (((c >> shift) & 255) as f32 * cover + 0.5) as u32;
+                pixels[out_row + (x - i0)] = ((255.0 * cover + 0.5) as u32) << 24 | ch(16) << 16 | ch(8) << 8 | ch(0);
+            }
         }
     }
-    let side = lut.side as f32 / k;
-    (Image::new(lut.side as u32, lut.side as u32, pixels), Rect::new(lut.x0 as f32 / k, lut.y0 as f32 / k, side, side))
+    let cropped = i0 != 0 || j0 != 0 || bw != side || bh != side;
+    let dest = if cropped {
+        Rect::new((lut.x0 + i0) as f32 / k, (lut.y0 + j0) as f32 / k, bw as f32 / k, bh as f32 / k)
+    } else {
+        let side = lut.side as f32 / k;
+        Rect::new(lut.x0 as f32 / k, lut.y0 as f32 / k, side, side)
+    };
+    let image = Image::new(bw as u32, bh as u32, &pixels[..]);
+    m.fill_radius = radius;
+    m.fill_colours = colours;
+    m.fill_pixels = pixels;
+    (image, dest)
 }
 
 fn paint_trail(s: &mut Scene, m: &mut Meter, density: f32) {
