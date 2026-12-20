@@ -204,6 +204,142 @@ fn bounds(pts: &[Point]) -> [f32; 4] {
     b
 }
 
+/// Integer pixel index range whose centres can lie in `[lo, hi]`, conservatively padded.
+fn pixel_span(lo: f32, hi: f32, limit: usize) -> (usize, usize) {
+    let l = ((lo as f64 - 0.5).floor() as i64 - 1).clamp(0, limit as i64) as usize;
+    let h = (((hi as f64 - 0.5).ceil() as i64) + 1).clamp(0, limit as i64) as usize;
+    (l, h)
+}
+
+/// Conservative strip rasteriser for stroked polylines and arcs.
+///
+/// Evaluates the exact `seg_dist` / `poly_dist` formula only for pixels inside the radius of
+/// interest around each segment, accumulates the minimum in a scratch map, then blends each
+/// touched pixel once in `draw` order.
+#[allow(clippy::too_many_arguments)]
+fn stroke_path(
+    pixels: &mut [u32],
+    width: usize,
+    height: usize,
+    clips: &[Clip],
+    pts: &[Point],
+    closed: bool,
+    hw: f32,
+    color: Color,
+    scratch: &mut Vec<f32>,
+    touched: &mut Vec<(u32, u32)>,
+) {
+    let n = pts.len();
+    if n < 2 {
+        return;
+    }
+    let margin = 0.05f32;
+    let rmax = hw + 0.5 + margin;
+    let qmax = rmax * rmax;
+    let bb = bounds(pts);
+    let (bx0, bx1) = pixel_span(bb[0] - rmax, bb[2] + rmax, width);
+    let (by0, by1) = pixel_span(bb[1] - rmax, bb[3] + rmax, height);
+    if bx0 >= bx1 || by0 >= by1 {
+        return;
+    }
+    let bw = bx1 - bx0;
+    let bh = by1 - by0;
+    let area = bw * bh;
+    if scratch.len() < area {
+        scratch.resize(area, f32::MAX);
+    }
+    touched.clear();
+    let seg_count = if closed { n } else { n - 1 };
+    for i in 0..seg_count {
+        let a = pts[i];
+        let b = pts[(i + 1) % n];
+        let (vx, vy) = (b.x - a.x, b.y - a.y);
+        let l2 = vx * vx + vy * vy;
+        let (sx0, sx1) = pixel_span(a.x.min(b.x) - rmax, a.x.max(b.x) + rmax, width);
+        let (sy0, sy1) = pixel_span(a.y.min(b.y) - rmax, a.y.max(b.y) + rmax, height);
+        let (sx0, sx1) = (sx0.max(bx0), sx1.min(bx1));
+        let (sy0, sy1) = (sy0.max(by0), sy1.min(by1));
+        if sx0 >= sx1 || sy0 >= sy1 {
+            continue;
+        }
+        let len = ((vx as f64) * (vx as f64) + (vy as f64) * (vy as f64)).sqrt();
+        for y in sy0..sy1 {
+            let py = y as f32 + 0.5;
+            let (xa, xb) = if vy != 0.0 && l2 > 0.0 {
+                let pyd = py as f64;
+                let x_line = a.x as f64 + (vx as f64) * (pyd - a.y as f64) / (vy as f64);
+                let half = rmax as f64 * len / (vy as f64).abs();
+                if x_line.is_finite() && half.is_finite() {
+                    let lo_f = (x_line - half - 0.5).floor() - 1.0;
+                    let hi_f = (x_line + half - 0.5).ceil() + 1.0;
+                    let lo = lo_f.clamp(0.0, width as f64) as usize;
+                    let hi = hi_f.clamp(0.0, width as f64) as usize;
+                    (lo.max(sx0), hi.min(sx1))
+                } else {
+                    (sx0, sx1)
+                }
+            } else {
+                (sx0, sx1)
+            };
+            if xa >= xb {
+                continue;
+            }
+            let wy = py - a.y;
+            let row = (y - by0) * bw;
+            for x in xa..xb {
+                let px = x as f32 + 0.5;
+                let wx = px - a.x;
+                let d = if l2 > 0.0 {
+                    let t = ((wx * vx + wy * vy) / l2).clamp(0.0, 1.0);
+                    let dx = wx - vx * t;
+                    let dy = wy - vy * t;
+                    let q = dx * dx + dy * dy;
+                    if q > qmax {
+                        continue;
+                    }
+                    q.sqrt()
+                } else {
+                    let t = 0.0f32;
+                    let dx = wx - vx * t;
+                    let dy = wy - vy * t;
+                    let q = dx * dx + dy * dy;
+                    if q > qmax {
+                        continue;
+                    }
+                    q.sqrt()
+                };
+                let local = row + (x - bx0);
+                let cur = scratch[local];
+                if cur == f32::MAX {
+                    scratch[local] = d;
+                    touched.push((x as u32, y as u32));
+                } else if d < cur {
+                    scratch[local] = d;
+                }
+            }
+        }
+    }
+    let (ix0, ix1, iy0, iy1) = clip_interior(clips, width, height);
+    for &(xu, yu) in touched.iter() {
+        let (x, y) = (xu as usize, yu as usize);
+        let local = (y - by0) * bw + (x - bx0);
+        let d = scratch[local];
+        scratch[local] = f32::MAX;
+        let shape_cov = (0.5 - (d - hw)).clamp(0.0, 1.0);
+        if shape_cov <= 0.0 {
+            continue;
+        }
+        let py = y as f32 + 0.5;
+        let px = x as f32 + 0.5;
+        let cov = if py >= iy0 && py <= iy1 && px >= ix0 && px <= ix1 { shape_cov } else { shape_cov * clip_coverage(clips, px, py) };
+        if cov <= 0.0 {
+            continue;
+        }
+        blend(&mut pixels[y * width + x], color, cov);
+    }
+    touched.clear();
+}
+
 fn pen_positions(font: FontId, label: &str, px: f32) -> (Vec<(char, f32)>, f32) {
     let f = text::face_of(font);
     let px = text::quantise(px);
@@ -397,6 +533,9 @@ pub struct FastRaster {
     layered: bool,
     glyphs: GlyphCache,
     lift: [f32; 256],
+    scratch: Vec<f32>,
+    touched: Vec<(u32, u32)>,
+    pts_buf: Vec<Point>,
 }
 
 impl FastRaster {
@@ -410,6 +549,9 @@ impl FastRaster {
             layered: false,
             glyphs: GlyphCache::default(),
             lift: std::array::from_fn(|b| (b as f32 / 255.0).powf(1.0 / 1.45)),
+            scratch: Vec::new(),
+            touched: Vec::new(),
+            pts_buf: Vec::new(),
         }
     }
 
@@ -611,8 +753,21 @@ impl FastRaster {
                 Cmd::Line { a, b, color, width } => {
                     let (a, b) = (a.mul(s), b.mul(s));
                     let hw = (width * s).max(1.0) * 0.5;
-                    let bb = bounds(&[a, b]);
-                    self.draw(&clips, [bb[0] - hw, bb[1] - hw, bb[2] + hw, bb[3] + hw], |px, py| seg_dist(px, py, a, b) - hw, &Fill::Solid(*color));
+                    self.pts_buf.clear();
+                    self.pts_buf.push(a);
+                    self.pts_buf.push(b);
+                    stroke_path(
+                        &mut self.pixels,
+                        self.width,
+                        self.height,
+                        &clips,
+                        &self.pts_buf,
+                        false,
+                        hw,
+                        *color,
+                        &mut self.scratch,
+                        &mut self.touched,
+                    );
                 }
                 Cmd::FillPoly { pts, top, bottom, diagonal } => {
                     if pts.len() < 3 {
@@ -627,23 +782,43 @@ impl FastRaster {
                     if pts.len() < 2 {
                         continue;
                     }
-                    let pts: Vec<Point> = pts.iter().map(|p| p.mul(s)).collect();
+                    self.pts_buf.clear();
+                    self.pts_buf.extend(pts.iter().map(|p| p.mul(s)));
                     let hw = (width * s).max(1.0) * 0.5;
-                    let bb = bounds(&pts);
-                    self.draw(&clips, [bb[0] - hw, bb[1] - hw, bb[2] + hw, bb[3] + hw], |px, py| poly_dist(&pts, *closed, px, py) - hw, &Fill::Solid(*color));
+                    stroke_path(
+                        &mut self.pixels,
+                        self.width,
+                        self.height,
+                        &clips,
+                        &self.pts_buf,
+                        *closed,
+                        hw,
+                        *color,
+                        &mut self.scratch,
+                        &mut self.touched,
+                    );
                 }
                 Cmd::StrokeArc { center, radius, from, to, color, width } => {
                     let (c, r) = (center.mul(s), radius * s);
                     let steps = (((to - from).abs() * r / 2.0).ceil() as usize).clamp(4, 512);
-                    let pts: Vec<Point> = (0..=steps)
-                        .map(|i| {
-                            let a = from + (to - from) * i as f32 / steps as f32;
-                            Point::new(c.x + r * a.cos(), c.y + r * a.sin())
-                        })
-                        .collect();
+                    self.pts_buf.clear();
+                    for i in 0..=steps {
+                        let a = from + (to - from) * i as f32 / steps as f32;
+                        self.pts_buf.push(Point::new(c.x + r * a.cos(), c.y + r * a.sin()));
+                    }
                     let hw = (width * s).max(1.0) * 0.5;
-                    let bb = bounds(&pts);
-                    self.draw(&clips, [bb[0] - hw, bb[1] - hw, bb[2] + hw, bb[3] + hw], |px, py| poly_dist(&pts, false, px, py) - hw, &Fill::Solid(*color));
+                    stroke_path(
+                        &mut self.pixels,
+                        self.width,
+                        self.height,
+                        &clips,
+                        &self.pts_buf,
+                        false,
+                        hw,
+                        *color,
+                        &mut self.scratch,
+                        &mut self.touched,
+                    );
                 }
                 Cmd::Text { at, text: label, color, size, center } => {
                     let px = text::quantise(size * s);
