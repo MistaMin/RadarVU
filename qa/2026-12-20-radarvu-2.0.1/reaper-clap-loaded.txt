@@ -1,0 +1,1 @@
+REAPER  24155 marcosdeida  txt      REG               1,13   4531424           169273406 /Users/marcosdeida/Library/Audio/Plug-Ins/CLAP/RadarVU.clap/Contents/MacOS/RadarVU

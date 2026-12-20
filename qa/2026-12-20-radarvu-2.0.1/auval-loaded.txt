@@ -1,0 +1,1 @@
+auvaltool 13474 marcosdeida  txt    REG   1,13  4627792           169269293 /Users/marcosdeida/Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU

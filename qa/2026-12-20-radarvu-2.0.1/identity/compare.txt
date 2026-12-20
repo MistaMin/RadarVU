@@ -1,0 +1,10 @@
+== identities (plists + LV2), versions normalised ==
+IDENTICAL
+== openplugin-port scan clap, versions normalised ==
+IDENTICAL
+== openplugin-port scan vst3, versions normalised ==
+IDENTICAL
+== openplugin-port scan au, versions normalised ==
+IDENTICAL
+== openplugin-port scan aax, versions normalised ==
+IDENTICAL

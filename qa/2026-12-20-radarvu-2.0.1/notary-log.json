@@ -1,0 +1,138 @@
+{
+  "logFormatVersion": 1,
+  "jobId": "df7a090c-03e3-4b22-a3ff-44590cdf9db7",
+  "status": "Accepted",
+  "statusSummary": "Ready for distribution",
+  "statusCode": 0,
+  "archiveFilename": "RadarVU-2.0.1-macos.pkg",
+  "uploadDate": "2026-12-20T20:58:59.646Z",
+  "sha256": "0fd8b89a60fa9865a4074e4eaca20a094977cf2022848b4f0a35ff830ff93f9c",
+  "ticketContents": [
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/aax.pkg Contents/Payload/Library/Application Support/Avid/Audio/Plug-Ins/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "19b9a85d09c17a7f611b0b57783023f2cdf115f0",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/aax.pkg Contents/Payload/Library/Application Support/Avid/Audio/Plug-Ins/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "42b3133a6833c133cd4980a2217e689ff3e687c0",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/aax.pkg Contents/Payload/Library/Application Support/Avid/Audio/Plug-Ins/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle/Contents/MacOS/__Pace_Eden",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "19b9a85d09c17a7f611b0b57783023f2cdf115f0",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/aax.pkg Contents/Payload/Library/Application Support/Avid/Audio/Plug-Ins/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle/Contents/MacOS/__Pace_Eden",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "42b3133a6833c133cd4980a2217e689ff3e687c0",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/au.pkg Contents/Payload/Library/Audio/Plug-Ins/Components/RadarVU.component",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "a1d30d0f3b915ec8629e5909530c7577c0904473",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/au.pkg Contents/Payload/Library/Audio/Plug-Ins/Components/RadarVU.component",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "863f1f0c8649ce07c6037f4dc879aa5224015ead",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/au.pkg Contents/Payload/Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "a1d30d0f3b915ec8629e5909530c7577c0904473",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/au.pkg Contents/Payload/Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "863f1f0c8649ce07c6037f4dc879aa5224015ead",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/clap.pkg Contents/Payload/Library/Audio/Plug-Ins/CLAP/RadarVU.clap",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "c500282f7c264946269ea4fde55427e84ff7ba1c",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/clap.pkg Contents/Payload/Library/Audio/Plug-Ins/CLAP/RadarVU.clap",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "3fdd59a73d82f399aeaf3ae2f58ea271b1ea2c63",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/clap.pkg Contents/Payload/Library/Audio/Plug-Ins/CLAP/RadarVU.clap/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "c500282f7c264946269ea4fde55427e84ff7ba1c",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/clap.pkg Contents/Payload/Library/Audio/Plug-Ins/CLAP/RadarVU.clap/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "3fdd59a73d82f399aeaf3ae2f58ea271b1ea2c63",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/vst3.pkg Contents/Payload/Library/Audio/Plug-Ins/VST3/RadarVU.vst3",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "8f7e8f70657366c3148805ddebceff2a6e642e61",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/vst3.pkg Contents/Payload/Library/Audio/Plug-Ins/VST3/RadarVU.vst3",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "e21fc67123bbd985a6b7788c88a5739e0c082cc9",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/vst3.pkg Contents/Payload/Library/Audio/Plug-Ins/VST3/RadarVU.vst3/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "8f7e8f70657366c3148805ddebceff2a6e642e61",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/vst3.pkg Contents/Payload/Library/Audio/Plug-Ins/VST3/RadarVU.vst3/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "e21fc67123bbd985a6b7788c88a5739e0c082cc9",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg",
+      "digestAlgorithm": "SHA-1",
+      "cdhash": "37bcad97ac286291cda0019c2ae413516c1ab466"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/aax.pkg Contents/Payload/Library/Application Support/Avid/Audio/Plug-Ins/RadarVU.aaxplugin/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "51c04c64a6a0c5be5a40eff5d366e9679a4b6417",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/aax.pkg Contents/Payload/Library/Application Support/Avid/Audio/Plug-Ins/RadarVU.aaxplugin/Contents/MacOS/RadarVU",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "2a326f3276884e079b6cef4fa185ad9efa2cd469",
+      "arch": "arm64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/lv2.pkg Contents/Payload/Library/Audio/Plug-Ins/LV2/RadarVU.lv2/RadarVU.dylib",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "035d4045a5ef7989e4a0ad9f5ea1cedfe91eb7fa",
+      "arch": "x86_64"
+    },
+    {
+      "path": "RadarVU-2.0.1-macos.pkg/lv2.pkg Contents/Payload/Library/Audio/Plug-Ins/LV2/RadarVU.lv2/RadarVU.dylib",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "b4f2b5c62fabb2cb57563a03a969d4b68bd27bd9",
+      "arch": "arm64"
+    }
+  ],
+  "issues": null
+}

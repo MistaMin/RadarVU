@@ -1,0 +1,11 @@
+$ /Users/marcosdeida/orca/workspaces/RadarVU/.openplugin-commit-aaf76f8a-lbioxmko/scripts/cargo_sdk test --release --test soak -- --ignored fuzz_
+(cwd /Users/marcosdeida/orca/workspaces/RadarVU/.openplugin-commit-aaf76f8a-lbioxmko/plugin)
+
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running tests/soak.rs (/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/plugin/target/openplugin-commit/release/deps/soak-f71e2cce533649e1)
+
+running 1 test
+test fuzz_strict ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.41s
+

@@ -27,10 +27,10 @@ manifest = {
     "schema": 2, "plugin": "RadarVU", "version": version,
     "released": datetime.date.today().isoformat(),
     "highlights": [
-        "Rewritten in Rust on OpenPluginSDK; projects and automation made with 1.x open unchanged",
-        "Lists for target, ceiling, resolution and skin inside the editor; type any target or ceiling",
-        "Screen reader support for every control",
-        "Mono tracks are metered in full, and Pro Tools can automate all eight parameters"],
+        "Faster metering and drawing with the same audio and the same pixels: meter engine about 2x, radar about 6x, spectrum about 3x faster",
+        "Idle editor CPU at 30 Hz drops from about 24% to 2%",
+        "No parameter, format ID, saved state, display string, layout or control changed",
+        "macOS universal installer (VST3, Audio Unit, CLAP, LV2, AAX); Windows and Linux builds (VST3, CLAP, LV2)"],
     "archives":
         archive(f"RadarVU-{version}-macos.pkg", os="macos", arch=["universal"], min_os=min_os,
                 build_class="modern" if tuple(int(x) for x in min_os.split(".")) >= (11, 0) else "legacy",

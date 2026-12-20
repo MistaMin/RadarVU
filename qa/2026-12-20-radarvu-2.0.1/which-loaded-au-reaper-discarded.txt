@@ -1,0 +1,1 @@
+REAPER  22745 marcosdeida  txt      REG               1,13   4524432           166877790 /Library/Audio/Plug-Ins/Components/RadarVU.component/Contents/MacOS/RadarVU

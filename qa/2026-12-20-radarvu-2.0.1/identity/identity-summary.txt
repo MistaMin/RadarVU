@@ -1,0 +1,38 @@
+== clap (RadarVU by OpenGrid, version 2.0.1)
+   clap id: com.opengrid.radarvu
+   parameters (id, name, min, max, default, steps):
+       103787401  Meter type         0.0 .. 1.0  default 0.0  steps 0
+      3369811787  Reference level    0.0 .. 1.0  default 0.5  steps 0
+      3414061457  Target level       0.0 .. 1.0  default 0.7647058963775635  steps 0
+       660387005  True-peak ceiling  0.0 .. 1.0  default 0.8333333134651184  steps 0
+      3507215344  Sweep window       0.0 .. 1.0  default 0.25  steps 0
+         3357091  Display mode       0.0 .. 1.0  default 0.0  steps 0
+      2694936748  Radar resolution   0.0 .. 1.0  default 0.6666666865348816  steps 0
+         3532157  Colour skin        0.0 .. 1.0  default 0.0  steps 0
+== vst3 (RadarVU by OpenGrid, version 2.0.1)
+   vst3 class ids: ABCDEF019182FAEB4F70477252645655 / ABCDEF011234ABCD4F70477252645655
+   parameters (id, name, min, max, default, steps):
+       103787401  Meter type         0.0 .. 9.0  default 0.0  steps 9
+      1222328139  Reference level    0.0 .. 2.0  default 1.0  steps 2
+      1266577809  Target level       0.0 .. 1.0  default 0.7647058963775635  steps 0
+       660387005  True-peak ceiling  0.0 .. 1.0  default 0.8333333134651184  steps 0
+      1359731696  Sweep window       0.0 .. 4.0  default 1.0  steps 4
+         3357091  Display mode       0.0 .. 1.0  default 0.0  steps 1
+       547453100  Radar resolution   0.0 .. 3.0  default 2.0  steps 3
+         3532157  Colour skin        0.0 .. 5.0  default 0.0  steps 5
+      1113149523  Bypass             0.0 .. 1.0  default 0.0  steps 1
+== au (RadarVU by OpenGrid, version 2.0.1)
+   au: type aufx subtype RdVU manufacturer OpGr version 0x20001
+   parameters (id, name, min, max, default, steps):
+       103787401  Meter type         0.0 .. 9.0  default 0.0  steps 9
+      1222328139  Reference level    0.0 .. 2.0  default 1.0  steps 2
+      1266577809  Target level       0.0 .. 1.0  default 0.7647058963775635  steps 0
+       660387005  True-peak ceiling  0.0 .. 1.0  default 0.8333333134651184  steps 0
+      1359731696  Sweep window       0.0 .. 4.0  default 1.0  steps 4
+         3357091  Display mode       0.0 .. 1.0  default 0.0  steps 1
+       547453100  Radar resolution   0.0 .. 3.0  default 2.0  steps 3
+         3532157  Colour skin        0.0 .. 5.0  default 0.0  steps 5
+== aax (RadarVU by , version 2.0.1)
+   aax: manufacturer OpGr product RdVU plugin_ids jcbb,jccc
+== lv2: urn:opengrid:radarvu, urn:opengrid:radarvu#ui; doap:name RadarVU; minor 0 micro 1
+   control symbols: in_l, in_r, out_l, out_r, meter, reference, target, ceiling, window, mode, resolution, skin, freewheel, latency

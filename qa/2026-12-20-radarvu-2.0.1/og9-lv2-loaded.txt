@@ -1,0 +1,5 @@
+lsof of the OpenGrid9 engine after the suite (state round-trip process, pid 53777):
+opengrid9 53777 marcosdeida  txt      REG               1,13  4531360           169322599 /Users/marcosdeida/Library/Audio/Plug-Ins/LV2/RadarVU.lv2/RadarVU.dylib
+opengrid9.log (lilv):
+lilv_world_compare_versions(): note: Newer version 0.1 loaded from <file:///Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/qa/2026-12-20-radarvu-2.0.1/opengrid9/home/Library/Audio/Plug-Ins/LV2/RadarVU.lv2/>
+lilv_world_compare_versions(): warning: Ignoring version 0.0 of <urn:opengrid:radarvu> from <file:///Library/Audio/Plug-Ins/LV2/RadarVU.lv2/>

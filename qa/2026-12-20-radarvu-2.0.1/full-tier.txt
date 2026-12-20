@@ -1,0 +1,4 @@
+OpenPlugin full tier on commit aaf76f8a1e08 "Version 2.0.1: faster metering and editor; changelog, README, manual": PASSED (5 passed, 0 failed, 1 skipped, 70 s)
+pass: T-LINT, T-CLIPPY, T-TEST, T-SOAK, T-FUZZ
+skip: T-BENCH (needs bench/baseline.json)
+exit=0

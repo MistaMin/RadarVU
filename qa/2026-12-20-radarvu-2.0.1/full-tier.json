@@ -1,0 +1,94 @@
+{
+  "tier": "full",
+  "commit": {
+    "commit": "aaf76f8a1e08098c04bc77e77a43016d88e68d23",
+    "subject": "Version 2.0.1: faster metering and editor; changelog, README, manual",
+    "worktree": "/Users/marcosdeida/orca/workspaces/RadarVU/.openplugin-commit-aaf76f8a-lbioxmko",
+    "linked": []
+  },
+  "results": [
+    {
+      "id": "T-LINT",
+      "command": "{python} {plugin}/scripts/rt_lint.py .",
+      "rules": [
+        "RT-1",
+        "RT-2",
+        "RT-3",
+        "RT-4"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/plugin/target/openplugin-dev/logs/aaf76f8a1e08-T-LINT.log",
+      "seconds": 0.1,
+      "status": "pass"
+    },
+    {
+      "id": "T-CLIPPY",
+      "command": "cargo clippy --all-targets -- -D warnings",
+      "rules": [
+        "PR-5"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/plugin/target/openplugin-dev/logs/aaf76f8a1e08-T-CLIPPY.log",
+      "seconds": 7.4,
+      "status": "pass"
+    },
+    {
+      "id": "T-TEST",
+      "command": "cargo test --release",
+      "rules": [
+        "TS-1",
+        "ST-9"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/plugin/target/openplugin-dev/logs/aaf76f8a1e08-T-TEST.log",
+      "seconds": 54.8,
+      "status": "pass"
+    },
+    {
+      "id": "T-SOAK",
+      "command": "cargo test --release --test soak -- --ignored soak_",
+      "rules": [
+        "TS-2"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/plugin/target/openplugin-dev/logs/aaf76f8a1e08-T-SOAK.log",
+      "seconds": 7.2,
+      "status": "pass"
+    },
+    {
+      "id": "T-FUZZ",
+      "command": "cargo test --release --test soak -- --ignored fuzz_",
+      "rules": [
+        "TS-3"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/plugin/target/openplugin-dev/logs/aaf76f8a1e08-T-FUZZ.log",
+      "seconds": 0.5,
+      "status": "pass"
+    },
+    {
+      "id": "T-BENCH",
+      "command": "cargo run --release --example bench -- --baseline bench/baseline.json",
+      "rules": [
+        "PF-5"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": null,
+      "seconds": 0.0,
+      "status": "skip",
+      "note": "needs bench/baseline.json"
+    }
+  ]
+}

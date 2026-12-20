@@ -1,0 +1,131 @@
+# Signing check on the files unpacked from RadarVU-2.0.1-macos.pkg
+Package "RadarVU-2.0.1-macos.pkg":
+   Status: signed by a developer certificate issued by Apple for distribution
+   Notarization: trusted by the Apple notary service
+   Signed with a trusted timestamp on: 2026-12-20 20:58:53 +0000
+   Certificate Chain:
+    1. Developer ID Installer: Marcos Deida (ZQYU67JUBH)
+       Expires: 2027-02-01 22:12:15 +0000
+       SHA256 Fingerprint:
+           AA 66 2C 8E 32 2B 7C 09 D3 29 D8 21 BC 3F 94 F6 F8 2D D7 9D CB 8A 
+           23 19 6E 0D 8E B7 81 FE 40 F0
+       ------------------------------------------------------------------------
+    2. Developer ID Certification Authority
+       Expires: 2027-02-01 22:12:15 +0000
+       SHA256 Fingerprint:
+           7A FC 9D 01 A6 2F 03 A2 DE 96 37 93 6D 4A FE 68 09 0D 2D E1 8D 03 
+           F2 9C 88 CF B0 B1 BA 63 58 7F
+       ------------------------------------------------------------------------
+    3. Apple Root CA
+       Expires: 2035-02-09 21:40:36 +0000
+       SHA256 Fingerprint:
+           B0 B1 73 0E CB C7 FF 45 05 14 2C 49 F1 29 5E 6E DA 6B CA ED 7E 2C 
+           68 C5 BE 91 B5 A1 10 01 F0 24
+
+Processing: /Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/dist/release-2.0.1/macos/release/RadarVU-2.0.1-macos.pkg
+The validate action worked!
+dist/release-2.0.1/macos/release/RadarVU-2.0.1-macos.pkg: accepted
+source=Notarized Developer ID
+== dist/release-2.0.1/macos/work/shipped/vst3/RadarVU.vst3
+dist/release-2.0.1/macos/work/shipped/vst3/RadarVU.vst3: valid on disk
+dist/release-2.0.1/macos/work/shipped/vst3/RadarVU.vst3: satisfies its Designated Requirement
+CodeDirectory v=20500 size=17925 flags=0x10000(runtime) hashes=553+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+Timestamp=20. Dec 2026 at 21:58:40
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.1 modern 11.0 
+== dist/release-2.0.1/macos/work/shipped/au/RadarVU.component
+dist/release-2.0.1/macos/work/shipped/au/RadarVU.component: valid on disk
+dist/release-2.0.1/macos/work/shipped/au/RadarVU.component: satisfies its Designated Requirement
+CodeDirectory v=20500 size=17571 flags=0x10000(runtime) hashes=542+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+Timestamp=20. Dec 2026 at 21:58:41
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.1 modern 11.0 
+== dist/release-2.0.1/macos/work/shipped/clap/RadarVU.clap
+dist/release-2.0.1/macos/work/shipped/clap/RadarVU.clap: valid on disk
+dist/release-2.0.1/macos/work/shipped/clap/RadarVU.clap: satisfies its Designated Requirement
+CodeDirectory v=20500 size=17312 flags=0x10000(runtime) hashes=534+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+Timestamp=20. Dec 2026 at 21:58:41
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.1 modern 11.0 
+== dist/release-2.0.1/macos/work/shipped/aax/RadarVU.aaxplugin
+--prepared:/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/dist/release-2.0.1/macos/work/shipped/aax/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle
+--validated:/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/dist/release-2.0.1/macos/work/shipped/aax/RadarVU.aaxplugin/Contents/__Pace_Eden.bundle
+dist/release-2.0.1/macos/work/shipped/aax/RadarVU.aaxplugin: valid on disk
+dist/release-2.0.1/macos/work/shipped/aax/RadarVU.aaxplugin: satisfies its Designated Requirement
+CodeDirectory v=20400 size=17916 flags=0x0(none) hashes=553+3 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+Timestamp=20. Dec 2026 at 21:58:47
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+2.0.1 modern 11.0 
+== dist/release-2.0.1/macos/work/shipped/lv2/RadarVU.lv2/RadarVU.dylib
+dist/release-2.0.1/macos/work/shipped/lv2/RadarVU.lv2/RadarVU.dylib: valid on disk
+dist/release-2.0.1/macos/work/shipped/lv2/RadarVU.lv2/RadarVU.dylib: satisfies its Designated Requirement
+CodeDirectory v=20500 size=17267 flags=0x10000(runtime) hashes=534+2 location=embedded
+Authority=Developer ID Application: Marcos Deida (ZQYU67JUBH)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+Timestamp=20. Dec 2026 at 21:58:41
+TeamIdentifier=ZQYU67JUBH
+archs: x86_64 arm64 minos: 11.0 11.0 
+LV2:     rdfs:comment "RadarVU 2.0.1" ;     lv2:minorVersion 0 ;     lv2:microVersion 1 ; 
+
+== PACE (wraptool verify)
+Using the default wraptool account for this operation: mistamin
+Performing a "verify" operation...
+
+  using the installed wrapper binaries located here: "/Applications/PACEAntiPiracy/Eden/Fusion/Versions/6/lib/wrapper"
+
+Checking the "PACE Tools" license to run this tool...
+  License Verified.
+The digital signature was verified:
+  Signature version:      kBinarySigVersion1
+  Signer name:            Mista Min
+  Signer GUID:            89DFC074-ED5E-7197-7FE4-E95E3107D50C
+  Signer PublisherId:     0x116f0e65
+  Product name:           RadarVU
+  Product GUID:           5A34F6B0-D60F-11F1-9F2A-00505692C25A
+  Product AuthId:         0xfe72242e
+  Platform:               mac
+  Signing system name:    Darwin
+  Signing system release: 24.6.0
+  Signing system version: Darwin Kernel Version 24.6.0: Fri Feb 27 19:31:41 PST 2026; root:xnu-11417.140.69.709.8~1/RELEASE_ARM64_T6000
+  Signing tool:           WrapInstaller v6.0.3, 1d60b527
+  Date signed GMT:        2026-12-20T20:58:46
+  Date Signed local:      2026-12-20T21:58:46
+
+The caller specified a flat file, not a package. Only packages can be wrapped.
+
+The binary was signed, but not wrapped.
+
+Verify operation completed.
+
+== AppleDouble entries
+0
+== relocatable
+   4 relocatable="false" of 4 bundled items (vst3, au, clap, aax; lv2 and docs have no bundle plist entries)
+== choices
+<choice id="vst3" title="VST3"
+<choice id="au" title="Audio Unit"
+<choice id="clap" title="CLAP"
+<choice id="lv2" title="LV2"
+<choice id="aax" title="AAX (Pro Tools)"
+<choice id="docs" title="Manual and licences"
+== notary log (notary-log.json)
+jobId: df7a090c-03e3-4b22-a3ff-44590cdf9db7
+status: Accepted
+issues: none

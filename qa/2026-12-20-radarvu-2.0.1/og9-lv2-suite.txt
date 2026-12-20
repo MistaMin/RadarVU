@@ -1,0 +1,19 @@
+PASS     loads RadarVU, 9 parameters
+PASS     finite output peak -5.0 dBFS
+PASS     not silent rms -15.0 dBFS
+PASS     deterministic render repeat differs by -240.0 dB
+SKIPPED  editor opens visual checks disabled
+  Meter type                       audio=excused  visual=-
+  Reference level                  audio=excused  visual=-
+  Target level                     audio=excused  visual=-
+  True-peak ceiling                audio=excused  visual=-
+  Sweep window                     audio=excused  visual=-
+  Display mode                     audio=excused  visual=-
+  Radar resolution                 audio=excused  visual=-
+  Colour skin                      audio=excused  visual=-
+  Freewheel                        audio=DEAD     visual=-
+  Freewheel                        audio=CONDITIONAL (acts in random state 1)
+PASS     every parameter changes the sound 
+PASS     state survives save and reopen 
+PASS     editor reopens 5 close/open cycles
+report: /Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/qa/2026-12-20-radarvu-2.0.1/opengrid9/report.md

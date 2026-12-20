@@ -1,0 +1,24 @@
+{
+  "tier": "full",
+  "commit": {
+    "commit": "aaf76f8a1e08098c04bc77e77a43016d88e68d23",
+    "subject": "Version 2.0.1: faster metering and editor; changelog, README, manual",
+    "worktree": "/Users/marcosdeida/orca/workspaces/RadarVU/.openplugin-commit-aaf76f8a-f0iazi7o",
+    "linked": []
+  },
+  "results": [
+    {
+      "id": "T-SOAK",
+      "command": "cargo test --release --test soak -- --ignored soak_",
+      "rules": [
+        "TS-2"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Users/marcosdeida/orca/workspaces/RadarVU/radarvu-2.0.1-release/plugin/target/openplugin-dev/logs/aaf76f8a1e08-T-SOAK.log",
+      "seconds": 67.4,
+      "status": "pass"
+    }
+  ]
+}
