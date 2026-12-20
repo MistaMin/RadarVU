@@ -234,6 +234,24 @@ fn clip_coverage(clips: &[Clip], px: f32, py: f32) -> f32 {
     cov
 }
 
+/// Pixel-centre bounds where every active clip contributes coverage exactly 1.0.
+#[inline]
+fn clip_interior(clips: &[Clip], width: usize, height: usize) -> (f32, f32, f32, f32) {
+    let mut x0 = 0.5f32;
+    let mut x1 = width as f32 - 0.5;
+    let mut y0 = 0.5f32;
+    let mut y1 = height as f32 - 0.5;
+    for c in clips {
+        let r = c.r.min(c.hx).min(c.hy).max(0.0);
+        let (rx, ry) = (c.hx - r, c.hy - r);
+        x0 = x0.max(c.cx - rx + 0.5 + 0.01);
+        x1 = x1.min(c.cx + rx - 0.5 - 0.01);
+        y0 = y0.max(c.cy - ry + 0.5 + 0.01);
+        y1 = y1.min(c.cy + ry - 0.5 - 0.01);
+    }
+    (x0, x1, y0, y1)
+}
+
 /// Source-over blend of `col` at `cov` into one opaque pixel.
 #[inline]
 fn blend(dst: &mut u32, col: Color, cov: f32) {
@@ -318,29 +336,53 @@ fn luma(r: u8, g: u8, b: u8) -> u32 {
     2 * r as u32 + 5 * g as u32 + b as u32
 }
 
-/// Blends one glyph's coverage with its top-left corner at (`ox`, `oy`), skipping pixels off the buffer.
-fn blit(pixels: &mut [u32], width: usize, height: usize, clips: &[Clip], g: &Glyph, ox: i64, oy: i64, col: Color) {
-    for row in 0..g.height {
-        let py = oy + row as i64;
-        if py < 0 || py >= height as i64 {
-            continue;
+/// Premultiplied source-over of one image pixel, with exact shortcuts for common alphas.
+#[inline(always)]
+fn blend_img_px(dst: &mut u32, p: u32, k: f32) {
+    if p == 0 || k <= 0.0 {
+        return;
+    }
+    if k == 1.0 {
+        let a = p >> 24;
+        if a == 255 {
+            *dst = p & 0x00ff_ffff;
+            return;
         }
-        for column in 0..g.width {
-            let px = ox + column as i64;
-            if px < 0 || px >= width as i64 {
+        if a == 0 {
+            let d = *dst;
+            let ch = |shift: u32| (((d >> shift) & 255) + ((p >> shift) & 255)).min(255);
+            *dst = (ch(16) << 16) | (ch(8) << 8) | ch(0);
+            return;
+        }
+    }
+    over_pre(dst, unpack(p), k);
+}
+
+/// Blends one glyph's coverage with its top-left corner at (`ox`, `oy`), skipping pixels off the buffer.
+fn blit(pixels: &mut [u32], width: usize, height: usize, clips: &[Clip], g: &Glyph, ox: i64, oy: i64, col: Color, lift: &[f32; 256]) {
+    let (ix0, ix1, iy0, iy1) = clip_interior(clips, width, height);
+    let col_luma = luma(col.r(), col.g(), col.b());
+    let row0 = oy.max(0);
+    let row1 = (oy + g.height as i64).min(height as i64);
+    let col0 = ox.max(0);
+    let col1 = (ox + g.width as i64).min(width as i64);
+    if row0 >= row1 || col0 >= col1 {
+        return;
+    }
+    for row in row0..row1 {
+        let py = row as f32 + 0.5;
+        let gy = (row - oy) as usize;
+        let row_in = py >= iy0 && py <= iy1;
+        for column in col0..col1 {
+            let byte = g.coverage[gy * g.width + (column - ox) as usize];
+            if byte == 0 {
                 continue;
             }
-            let cov = g.coverage[row * g.width + column] as f32 / 255.0;
-            if cov <= 0.0 {
-                continue;
-            }
-            let dst = &mut pixels[py as usize * width + px as usize];
-            let cov = if luma(col.r(), col.g(), col.b()) > luma((*dst >> 16) as u8, (*dst >> 8) as u8, *dst as u8) {
-                cov.powf(1.0 / 1.45)
-            } else {
-                cov
-            };
-            let cov = cov * clip_coverage(clips, px as f32 + 0.5, py as f32 + 0.5);
+            let px = column as f32 + 0.5;
+            let cov = byte as f32 / 255.0;
+            let dst = &mut pixels[row as usize * width + column as usize];
+            let cov = if col_luma > luma((*dst >> 16) as u8, (*dst >> 8) as u8, *dst as u8) { lift[byte as usize] } else { cov };
+            let cov = if row_in && px >= ix0 && px <= ix1 { cov } else { cov * clip_coverage(clips, px, py) };
             blend(dst, col, cov);
         }
     }
@@ -354,6 +396,7 @@ pub struct FastRaster {
     layer_for: Option<(u64, usize, usize, u32)>,
     layered: bool,
     glyphs: GlyphCache,
+    lift: [f32; 256],
 }
 
 impl FastRaster {
@@ -366,6 +409,7 @@ impl FastRaster {
             layer_for: None,
             layered: false,
             glyphs: GlyphCache::default(),
+            lift: std::array::from_fn(|b| (b as f32 / 255.0).powf(1.0 / 1.45)),
         }
     }
 
@@ -418,11 +462,13 @@ impl FastRaster {
         let y0 = ((bb[1].floor() as i64) - 1).max(0) as usize;
         let x1 = (((bb[2].ceil() as i64) + 1).max(0) as usize).min(self.width);
         let y1 = (((bb[3].ceil() as i64) + 1).max(0) as usize).min(self.height);
+        let (ix0, ix1, iy0, iy1) = clip_interior(clips, self.width, self.height);
         for y in y0..y1 {
             let py = y as f32 + 0.5;
+            let row_in = py >= iy0 && py <= iy1;
             for x in x0..x1 {
                 let px = x as f32 + 0.5;
-                let cc = clip_coverage(clips, px, py);
+                let cc = if row_in && px >= ix0 && px <= ix1 { 1.0 } else { clip_coverage(clips, px, py) };
                 if cc > 0.0 {
                     f(&mut self.pixels[y * self.width + x], px, py, cc);
                 }
@@ -440,19 +486,49 @@ impl FastRaster {
         let whole = |v: f32| (v - v.round()).abs() < 1e-3;
         if whole(x) && whole(y) && (w - iw as f32).abs() < 1e-3 && (h - ih as f32).abs() < 1e-3 {
             let (ox, oy) = (x.round() as i64, y.round() as i64);
-            for j in 0..ih {
-                let py = oy + j as i64;
-                if py < 0 || py >= self.height as i64 {
-                    continue;
-                }
-                for i in 0..iw {
-                    let px = ox + i as i64;
-                    if px < 0 || px >= self.width as i64 {
-                        continue;
+            let (ix0, ix1, iy0, iy1) = clip_interior(clips, self.width, self.height);
+            let i_start = if ox < 0 { (-ox).min(iw as i64) } else { 0 } as usize;
+            let i_end = (self.width as i64 - ox).clamp(0, iw as i64) as usize;
+            let j_start = if oy < 0 { (-oy).min(ih as i64) } else { 0 } as usize;
+            let j_end = (self.height as i64 - oy).clamp(0, ih as i64) as usize;
+            if i_start >= i_end || j_start >= j_end {
+                return;
+            }
+            let (px_start, px_end) = (ox + i_start as i64, ox + i_end as i64);
+            for j in j_start..j_end {
+                let py_i = oy + j as i64;
+                let py = py_i as f32 + 0.5;
+                let row_off = py_i as usize * self.width;
+                let img_row = &img.px[j * iw..j * iw + iw];
+                let (ilo, ihi) = if py >= iy0 && py <= iy1 {
+                    let lo = ((ix0 - 0.5).ceil() as i64).clamp(px_start, px_end) - ox;
+                    let hi = (((ix1 - 0.5).floor() as i64) + 1).clamp(px_start, px_end) - ox;
+                    let ilo = lo.clamp(i_start as i64, i_end as i64) as usize;
+                    let ihi = hi.clamp(i_start as i64, i_end as i64) as usize;
+                    (ilo, ihi.max(ilo))
+                } else {
+                    (i_start, i_start)
+                };
+                for i in i_start..ilo {
+                    let p = img_row[i];
+                    if p != 0 {
+                        let px = (ox + i as i64) as f32 + 0.5;
+                        let k = op * clip_coverage(clips, px, py);
+                        blend_img_px(&mut self.pixels[row_off + (ox + i as i64) as usize], p, k);
                     }
-                    let k = op * clip_coverage(clips, px as f32 + 0.5, py as f32 + 0.5);
-                    if k > 0.0 {
-                        over_pre(&mut self.pixels[py as usize * self.width + px as usize], unpack(img.px[j * iw + i]), k);
+                }
+                for i in ilo..ihi {
+                    let p = img_row[i];
+                    if p != 0 {
+                        blend_img_px(&mut self.pixels[row_off + (ox + i as i64) as usize], p, op);
+                    }
+                }
+                for i in ihi..i_end {
+                    let p = img_row[i];
+                    if p != 0 {
+                        let px = (ox + i as i64) as f32 + 0.5;
+                        let k = op * clip_coverage(clips, px, py);
+                        blend_img_px(&mut self.pixels[row_off + (ox + i as i64) as usize], p, k);
                     }
                 }
             }
@@ -473,11 +549,17 @@ impl FastRaster {
         let y0 = ((bb[1].floor() as i64) - 1).max(0) as usize;
         let x1 = (((bb[2].ceil() as i64) + 1).max(0) as usize).min(self.width);
         let y1 = (((bb[3].ceil() as i64) + 1).max(0) as usize).min(self.height);
+        let (ix0, ix1, iy0, iy1) = clip_interior(clips, self.width, self.height);
         for y in y0..y1 {
             let py = y as f32 + 0.5;
+            let row_in = py >= iy0 && py <= iy1;
             for x in x0..x1 {
                 let px = x as f32 + 0.5;
-                let cov = (0.5 - dist(px, py)).clamp(0.0, 1.0) * clip_coverage(clips, px, py);
+                let shape_cov = (0.5 - dist(px, py)).clamp(0.0, 1.0);
+                if shape_cov <= 0.0 {
+                    continue;
+                }
+                let cov = if row_in && px >= ix0 && px <= ix1 { shape_cov } else { shape_cov * clip_coverage(clips, px, py) };
                 if cov <= 0.0 {
                     continue;
                 }
@@ -572,7 +654,7 @@ impl FastRaster {
                         let g = self.glyphs.get_in(font, c, px);
                         let ox = (x0 + pen).round() as i64 + g.left as i64;
                         let oy = (baseline - g.top as f32).round() as i64;
-                        blit(&mut self.pixels, self.width, self.height, &clips, g, ox, oy, *color);
+                        blit(&mut self.pixels, self.width, self.height, &clips, g, ox, oy, *color, &self.lift);
                     }
                 }
                 Cmd::ClipRound { rect, radius } => {
