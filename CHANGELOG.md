@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1 (2026-12-20)
+
+- Faster metering and drawing with the same audio and the same pixels. The loudness and meter paths produce bit-identical readings, and the radar and spectrum draw pixel-identical frames.
+- The loudness engine folds only the histogram bins a window can reach, caches its readings and uses NEON for the stereo true-peak and K-weighting work on Apple silicon. The meter caches its ballistic coefficients and traces the same points in fewer passes.
+- The radar trail fill runs four pixels at a time and only over the pixels a sweep can reach. The editor caches unchanged frames, typesetting and geometry, and restores stationary layers from cached tiles.
+- In-process frame benchmark at double resolution: the radar is about 6x faster (8.55 ms to 1.41 ms), the spectrum about 3x (12.2 ms to 4.1 ms), and the meter engine about 2x (2.27 ms to 1.16 ms per audio second). Editor idle CPU at 30 Hz drops from about 24% to 2% (radar) and 23% to 2% (spectrum).
+- No parameter, format ID, saved state, display string, layout or control changed. The audio still passes through untouched.
+
 ## 2.0.0 (2026-11-29)
 
 - RadarVU is now written in Rust throughout, on OpenPluginSDK; it contains no JUCE code. The plug-in IDs, the parameter IDs and the saved state are those of 1.x, so projects, presets and automation made with 1.x open in 2.0.0.

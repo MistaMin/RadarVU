@@ -12,21 +12,19 @@
 
 *(Rendered from the plug-in's own editor by `radarvu-preview`, without a host window.)*
 
-## Version 2.0.0
+## Version 2.0.1
 
-- RadarVU is now written in Rust throughout, on OpenPluginSDK. Projects, presets and automation made with 1.x open unchanged, except VST3 bypass automation.
-- Mono tracks are metered in full. Before, a mono track read low and its spectrum sat an octave off.
-- True peak no longer reads up to 1 dB high after RESET on a signal that is already running.
-- The target, ceiling, resolution and skin lists are drawn inside the editor and take the keyboard, and a screen reader can reach every control.
-- macOS ships as an installer package, and there are now Windows and Linux builds.
+- Faster metering and drawing with the same audio and the same pixels: the meter engine is about twice as fast, the radar draws about six times faster and the spectrum about three times faster.
+- Idle editor CPU at 30 Hz drops from about 24% to 2%.
+- No parameter, format ID, saved state, display string, layout or control changed.
 
 ## Download
 
 | System | File | Formats |
 |---|---|---|
-| macOS 11 or later, Apple silicon and Intel | [RadarVU-2.0.0-macos.pkg](https://github.com/MistaMin/RadarVU/releases/download/v2.0.0/RadarVU-2.0.0-macos.pkg) | VST3, Audio Unit, CLAP, LV2, AAX |
-| Windows 10 or later, x64 | [RadarVU-2.0.0-windows-x64-setup.exe](https://github.com/MistaMin/RadarVU/releases/download/v2.0.0/RadarVU-2.0.0-windows-x64-setup.exe) | VST3, CLAP, LV2 |
-| Linux x86_64, glibc 2.35 or later | [RadarVU-2.0.0-linux-x86_64.tar.gz](https://github.com/MistaMin/RadarVU/releases/download/v2.0.0/RadarVU-2.0.0-linux-x86_64.tar.gz) | VST3, CLAP, LV2 |
+| macOS 11 or later, Apple silicon and Intel | [RadarVU-2.0.1-macos.pkg](https://github.com/MistaMin/RadarVU/releases/download/v2.0.1/RadarVU-2.0.1-macos.pkg) | VST3, Audio Unit, CLAP, LV2, AAX |
+| Windows 10 or later, x64 | [RadarVU-2.0.1-windows-x64-setup.exe](https://github.com/MistaMin/RadarVU/releases/download/v2.0.1/RadarVU-2.0.1-windows-x64-setup.exe) | VST3, CLAP, LV2 |
+| Linux x86_64, glibc 2.35 or later | [RadarVU-2.0.1-linux-x86_64.tar.gz](https://github.com/MistaMin/RadarVU/releases/download/v2.0.1/RadarVU-2.0.1-linux-x86_64.tar.gz) | VST3, CLAP, LV2 |
 
 - **macOS:** the installer lets you choose the formats. It is signed with an Apple Developer ID and notarised by Apple, and the AAX plug-in is signed for Pro Tools.
 - **Windows:** the installer lets you choose the formats. It is not code-signed, so Windows may show a warning before it runs.

@@ -1,4 +1,4 @@
-Licences of the Rust crates linked into RadarVU 2.0.0 (cargo tree -e normal, macOS, Windows and Linux).
+Licences of the Rust crates RadarVU 2.0.1 depends on (every platform; build-time helpers included).
 Each crate is offered under the licences named; the texts below are the ones each crate ships.
 
 ==============================================================================

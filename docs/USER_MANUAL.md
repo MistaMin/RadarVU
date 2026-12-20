@@ -101,4 +101,4 @@ On the level meters, 0 is the REF setting.
 
 ## Version
 
-This manual describes RadarVU 2.0.0. See the changelog for what changed since 1.0.0.
+This manual describes RadarVU 2.0.1. See the changelog for what changed since 1.0.0.

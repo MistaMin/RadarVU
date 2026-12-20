@@ -22,7 +22,7 @@ use radarvu_dsp::{Meter, Setup, View};
 
 pub use params::PARAMS;
 
-pub static INFO: PluginInfo = PluginInfo::new("com.opengrid.radarvu", "RadarVU", "OpenGrid", "2.0.0", Category::Utility, &PARAMS)
+pub static INFO: PluginInfo = PluginInfo::new("com.opengrid.radarvu", "RadarVU", "OpenGrid", "2.0.1", Category::Utility, &PARAMS)
     .with_url("https://github.com/MistaMin/RadarVU")
     .with_editor(true);
 
