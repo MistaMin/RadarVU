@@ -111,6 +111,70 @@ impl Channel {
     }
 }
 
+/// Coefficients `meter_process` used to recompute on every chunk. One copy, same expressions.
+#[derive(Clone, Copy)]
+struct BallCoeff {
+    dt: f32,
+    release: f32,
+    rms_a: f32,
+    ppm_atk: f32,
+    ppm_rel: f32,
+    ebu_c1: f32,
+    ebu_c2: f32,
+    ebu_c3: f32,
+    ebu_release: f32,
+    ebu_slow_c: f32,
+    corr_keep: f32,
+}
+
+/// One channel of the ballistic detector. `EBU` selects the three-stage path; the other arm is the PPM one-pole.
+#[inline(always)]
+fn meter_channel_step<const EBU: bool>(state: &mut Channel, overs: &mut u32, sample: f32, c: BallCoeff) {
+    let rectified = sample.abs() * SINE_TO_RMS;
+    let accel = WN * WN * (rectified - state.x) - (2.0 * ZETA * WN) * state.v;
+    state.v += accel * c.dt;
+    state.x = (state.x + state.v * c.dt).max(1.0e-9);
+    let mag = sample.abs().max(1.0e-9);
+    if mag >= state.peak {
+        state.peak = mag;
+        state.hold = PEAK_HOLD_S;
+    } else if state.hold > 0.0 {
+        state.hold = (state.hold - c.dt).max(0.0);
+    } else {
+        state.peak = (state.peak * c.release).max(mag);
+    }
+    if mag >= state.numeric_peak {
+        state.numeric_peak = mag;
+        state.numeric_peak_hold_t = VALUE_HOLD_S;
+    } else if state.numeric_peak_hold_t > 0.0 {
+        state.numeric_peak_hold_t = (state.numeric_peak_hold_t - c.dt).max(0.0);
+    } else {
+        state.numeric_peak = mag;
+    }
+    if mag > 1.0 {
+        state.over_run += 1;
+        if state.over_run == 3 { *overs = overs.saturating_add(1); }
+    } else {
+        state.over_run = 0;
+    }
+    if mag >= 1.0 { state.clip_t = CLIP_HOLD_S; }
+    else { state.clip_t = (state.clip_t - c.dt).max(0.0); }
+    state.rms += c.rms_a * (sample * sample - state.rms);
+    state.rms = state.rms.max(1.0e-16);
+    if EBU {
+        let level = sample.abs();
+        if level > state.ppm_slow { state.ppm_slow += c.ebu_c1 * (level - state.ppm_slow); } else { state.ppm_slow *= c.ebu_release; }
+        if state.ppm_slow > state.ppm_fast { state.ppm_fast += c.ebu_c2 * (state.ppm_slow - state.ppm_fast); } else { state.ppm_fast *= c.ebu_release; }
+        if state.ppm_fast > state.ppm_third { state.ppm_third += c.ebu_c3 * (state.ppm_fast - state.ppm_third); } else { state.ppm_third *= c.ebu_release; }
+        state.ppm = state.ppm_third.max(1.0e-9);
+        state.ppm_slow_out += c.ebu_slow_c * (state.ppm - state.ppm_slow_out);
+    } else {
+        let coeff = if mag > state.ppm { c.ppm_atk } else { c.ppm_rel };
+        state.ppm += coeff * (mag - state.ppm);
+        state.ppm = state.ppm.max(1.0e-9);
+    }
+}
+
 /// Attack/release coefficients for the peak-programme meters (ITU-R BS.645-2 Annex 2 Table 1).
 fn ppm_coeff(kind: i32, sr: f32) -> (f32, f32) {
     let (attack_ms, decay_db, decay_s) = match kind {
@@ -226,6 +290,21 @@ pub struct Meter {
     shown: Option<loudness::Readings>,
     fill_on: bool,
     fft_on: bool,
+    // Per-rate, per-kind ballistics. Same expressions as the old per-chunk math.
+    // Refreshed from set_sample_rate/setup; meter_process refreshes if kind or rate was written directly.
+    ball_dt: f32,
+    ball_release: f32,
+    ball_rms_a: f32,
+    ball_ppm_atk: f32,
+    ball_ppm_rel: f32,
+    ball_ebu_c1: f32,
+    ball_ebu_c2: f32,
+    ball_ebu_c3: f32,
+    ball_ebu_release: f32,
+    ball_ebu_slow_c: f32,
+    ball_corr_keep: f32,
+    ball_for_kind: i32,
+    ball_for_sr: f32,
 }
 
 /// The settings a meter takes from the plug-in's parameters.
@@ -368,6 +447,19 @@ impl Meter {
             shown: None,
             fill_on: true,
             fft_on: true,
+            ball_dt: 0.0,
+            ball_release: 0.0,
+            ball_rms_a: 0.0,
+            ball_ppm_atk: 0.0,
+            ball_ppm_rel: 0.0,
+            ball_ebu_c1: 0.0,
+            ball_ebu_c2: 0.0,
+            ball_ebu_c3: 0.0,
+            ball_ebu_release: 0.0,
+            ball_ebu_slow_c: 0.0,
+            ball_corr_keep: 0.0,
+            ball_for_kind: i32::MIN,
+            ball_for_sr: 0.0,
         };
         m.set_sample_rate(sample_rate);
         m
@@ -377,6 +469,7 @@ impl Meter {
     pub fn set_sample_rate(&mut self, sr: f64) {
         self.sample_rate = sr.clamp(8_000.0, 768_000.0) as f32;
         self.loud.set_sample_rate(sr);
+        self.refresh_meter_coeff();
     }
 
     pub fn setup(&mut self, s: &Setup) {
@@ -389,6 +482,7 @@ impl Meter {
         self.reference_db = s.reference_db.clamp(-36.0, 0.0);
         self.set_history_points(s.history_points);
         self.skin = s.skin.clamp(0, 5);
+        self.refresh_meter_coeff();
     }
 
     /// The radar's colour fill and the spectrum analyser on or off (display only).
@@ -508,85 +602,47 @@ impl Meter {
         self.channels[0].clip_t > 0.0 || self.channels[1].clip_t > 0.0
     }
 
+    /// Rebuilds ballistic coefficients from the current rate and kind. Same expressions as the old per-chunk math.
+    fn refresh_meter_coeff(&mut self) {
+        let sr = self.sample_rate;
+        let dt = 1.0 / sr;
+        self.ball_dt = dt;
+        self.ball_release = (-dt / PEAK_RELEASE_SECONDS).exp();
+        self.ball_rms_a = 1.0 - (-1.0 / (300.0 * 0.001 * sr)).exp();
+        let (ppm_atk, ppm_rel) = ppm_coeff(self.kind, sr);
+        self.ball_ppm_atk = ppm_atk;
+        self.ball_ppm_rel = ppm_rel;
+        // EBU (8): three amplitude stages fitted to Tech 3205, each releasing 24 dB in 2.8 s.
+        self.ball_ebu_c1 = 1.0 - (-1.0 / (2.1834e-3 * sr)).exp();
+        self.ball_ebu_c2 = 1.0 - (-1.0 / (0.4374e-3 * sr)).exp();
+        self.ball_ebu_c3 = 1.0 - (-1.0 / (0.1167e-3 * sr)).exp();
+        self.ball_ebu_release = 10f32.powf(-24.0 / 2.8 / 20.0 / sr);
+        self.ball_ebu_slow_c = 1.0 - (-1.0 / (1.15 * sr)).exp();
+        // Correlation window: a 41.7 ms time constant at every rate (0.9995 per sample at 48 kHz).
+        self.ball_corr_keep = (-1.0 / (CORRELATION_TAU_S * sr)).exp();
+        self.ball_for_kind = self.kind;
+        self.ball_for_sr = sr;
+    }
+
     /// Ballistic detector + peak/hold/over/clip + correlation. No allocation on this path.
     fn meter_process(&mut self, samples: &[f32], channels: usize) {
         let ch = channels.clamp(1, MAX_CHANNELS);
         let frames = samples.len() / ch;
-        let dt = 1.0 / self.sample_rate;
-        let release = (-dt / PEAK_RELEASE_SECONDS).exp();
-        let rms_a = 1.0 - (-1.0 / (300.0 * 0.001 * self.sample_rate)).exp();
-        let (ppm_atk, ppm_rel) = ppm_coeff(self.kind, self.sample_rate);
-        // EBU (8): three amplitude stages fitted to Tech 3205, each releasing 24 dB in 2.8 s.
-        let ebu_c1 = 1.0 - (-1.0 / (2.1834e-3 * self.sample_rate)).exp();
-        let ebu_c2 = 1.0 - (-1.0 / (0.4374e-3 * self.sample_rate)).exp();
-        let ebu_c3 = 1.0 - (-1.0 / (0.1167e-3 * self.sample_rate)).exp();
-        let ebu_release = 10f32.powf(-24.0 / 2.8 / 20.0 / self.sample_rate);
-        let ebu_slow_c = 1.0 - (-1.0 / (1.15 * self.sample_rate)).exp();
-        // Correlation window: a 41.7 ms time constant at every rate (0.9995 per sample at 48 kHz).
-        let corr_keep = (-1.0 / (CORRELATION_TAU_S * self.sample_rate)).exp();
-        for frame in 0..frames {
-            for ci in 0..ch {
-                let sample = samples[frame * ch + ci];
-                let rectified = sample.abs() * SINE_TO_RMS;
-                let state = &mut self.channels[ci];
-                // VU galvanometer (underdamped second-order movement; rise and fall share it).
-                let accel = WN * WN * (rectified - state.x) - (2.0 * ZETA * WN) * state.v;
-                state.v += accel * dt;
-                state.x = (state.x + state.v * dt).max(1.0e-9);
-                // Sample peak with a hold, then release.
-                let mag = sample.abs().max(1.0e-9);
-                if mag >= state.peak {
-                    state.peak = mag;
-                    state.hold = PEAK_HOLD_S;
-                } else if state.hold > 0.0 {
-                    state.hold = (state.hold - dt).max(0.0);
-                } else {
-                    state.peak = (state.peak * release).max(mag);
-                }
-                // Numeric peak readout (value hold).
-                if mag >= state.numeric_peak {
-                    state.numeric_peak = mag;
-                    state.numeric_peak_hold_t = VALUE_HOLD_S;
-                } else if state.numeric_peak_hold_t > 0.0 {
-                    state.numeric_peak_hold_t = (state.numeric_peak_hold_t - dt).max(0.0);
-                } else {
-                    state.numeric_peak = mag;
-                }
-                // Over (3 consecutive samples above 0 dBFS) and clip.
-                if mag > 1.0 {
-                    state.over_run += 1;
-                    if state.over_run == 3 { self.overs = self.overs.saturating_add(1); }
-                } else {
-                    state.over_run = 0;
-                }
-                if mag >= 1.0 { state.clip_t = CLIP_HOLD_S; }
-                else { state.clip_t = (state.clip_t - dt).max(0.0); }
-                // RMS (mean square).
-                state.rms += rms_a * (sample * sample - state.rms);
-                state.rms = state.rms.max(1.0e-16);
-                // Peak-programme meter.
-                if self.kind == 8 {
-                    let level = sample.abs();
-                    if level > state.ppm_slow { state.ppm_slow += ebu_c1 * (level - state.ppm_slow); } else { state.ppm_slow *= ebu_release; }
-                    if state.ppm_slow > state.ppm_fast { state.ppm_fast += ebu_c2 * (state.ppm_slow - state.ppm_fast); } else { state.ppm_fast *= ebu_release; }
-                    if state.ppm_fast > state.ppm_third { state.ppm_third += ebu_c3 * (state.ppm_fast - state.ppm_third); } else { state.ppm_third *= ebu_release; }
-                    state.ppm = state.ppm_third.max(1.0e-9);
-                    state.ppm_slow_out += ebu_slow_c * (state.ppm - state.ppm_slow_out);
-                } else {
-                    let coeff = if mag > state.ppm { ppm_atk } else { ppm_rel };
-                    state.ppm += coeff * (mag - state.ppm);
-                    state.ppm = state.ppm.max(1.0e-9);
-                }
-            }
-            // Phase correlation (L/R, on the raw pass-through signal).
-            let l = samples[frame * ch];
-            let r = if ch > 1 { samples[frame * ch + 1] } else { l };
-            self.corr_xx = self.corr_xx * corr_keep + l * l;
-            self.corr_yy = self.corr_yy * corr_keep + r * r;
-            self.corr_xy = self.corr_xy * corr_keep + l * r;
-            let denom = (self.corr_xx * self.corr_yy).sqrt().max(1.0e-12);
-            self.correlation = extra::correlation_db(self.corr_xy / denom);
+        // Tests and show() assign kind and sample_rate without setup. Recompute only then.
+        if self.ball_for_kind != self.kind || self.ball_for_sr.to_bits() != self.sample_rate.to_bits() {
+            self.refresh_meter_coeff();
         }
+        if frames > 0 {
+            if self.kind == 8 {
+                if ch == 2 { self.ballistic::<true, true>(samples, frames); }
+                else { self.ballistic::<true, false>(samples, frames); }
+            } else if ch == 2 {
+                self.ballistic::<false, true>(samples, frames);
+            } else {
+                self.ballistic::<false, false>(samples, frames);
+            }
+        }
+        let dt = self.ball_dt;
         // Held reading (max with a value hold), per channel.
         let held = [self.reading(0), self.reading(1)];
         for ci in 0..ch {
@@ -601,6 +657,58 @@ impl Meter {
                 state.meter_hold = db;
             }
         }
+    }
+
+    /// Specialized frame loop. Correlation's sqrt and dB map run once, on the final accumulators.
+    #[inline(always)]
+    fn ballistic<const EBU: bool, const STEREO: bool>(&mut self, samples: &[f32], frames: usize) {
+        let c = BallCoeff {
+            dt: self.ball_dt,
+            release: self.ball_release,
+            rms_a: self.ball_rms_a,
+            ppm_atk: self.ball_ppm_atk,
+            ppm_rel: self.ball_ppm_rel,
+            ebu_c1: self.ball_ebu_c1,
+            ebu_c2: self.ball_ebu_c2,
+            ebu_c3: self.ball_ebu_c3,
+            ebu_release: self.ball_ebu_release,
+            ebu_slow_c: self.ball_ebu_slow_c,
+            corr_keep: self.ball_corr_keep,
+        };
+        let mut overs = self.overs;
+        let mut xx = self.corr_xx;
+        let mut yy = self.corr_yy;
+        let mut xy = self.corr_xy;
+        if STEREO {
+            let mut lch = self.channels[0];
+            let mut rch = self.channels[1];
+            let (pairs, _) = samples.as_chunks::<2>();
+            for &[l, r] in pairs {
+                meter_channel_step::<EBU>(&mut lch, &mut overs, l, c);
+                meter_channel_step::<EBU>(&mut rch, &mut overs, r, c);
+                xx = xx * c.corr_keep + l * l;
+                yy = yy * c.corr_keep + r * r;
+                xy = xy * c.corr_keep + l * r;
+            }
+            self.channels[0] = lch;
+            self.channels[1] = rch;
+        } else {
+            let mut lch = self.channels[0];
+            for &l in samples.iter().take(frames) {
+                let r = l;
+                meter_channel_step::<EBU>(&mut lch, &mut overs, l, c);
+                xx = xx * c.corr_keep + l * l;
+                yy = yy * c.corr_keep + r * r;
+                xy = xy * c.corr_keep + l * r;
+            }
+            self.channels[0] = lch;
+        }
+        self.overs = overs;
+        self.corr_xx = xx;
+        self.corr_yy = yy;
+        self.corr_xy = xy;
+        let denom = (xx * yy).sqrt().max(1.0e-12);
+        self.correlation = extra::correlation_db(xy / denom);
     }
 
     /// Meters one block of planar audio: stereo, or mono when `right` is `None`. No allocation.
