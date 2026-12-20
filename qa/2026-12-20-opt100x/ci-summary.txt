@@ -1,0 +1,80 @@
+Windows x64	pluginval	2026-12-20T18:08:12.0524295Z Completed tests in pluginval / Listing available buses
+Windows x64	pluginval	2026-12-20T18:08:12.0525232Z -----------------------------------------------------------------
+Windows x64	pluginval	2026-12-20T18:08:12.0526123Z Starting tests in: pluginval / Enabling all buses...
+Windows x64	pluginval	2026-12-20T18:08:12.0526939Z Completed tests in pluginval / Enabling all buses
+Windows x64	pluginval	2026-12-20T18:08:12.0527861Z -----------------------------------------------------------------
+Windows x64	pluginval	2026-12-20T18:08:12.0528806Z Starting tests in: pluginval / Disabling non-main busses...
+Windows x64	pluginval	2026-12-20T18:08:12.0529741Z Completed tests in pluginval / Disabling non-main busses
+Windows x64	pluginval	2026-12-20T18:08:12.0530663Z -----------------------------------------------------------------
+Windows x64	pluginval	2026-12-20T18:08:12.0531565Z Starting tests in: pluginval / Restoring default layout...
+Windows x64	pluginval	2026-12-20T18:08:12.0532612Z Main bus num input channels: 2
+Windows x64	pluginval	2026-12-20T18:08:12.0533700Z Main bus num output channels: 2
+Windows x64	pluginval	2026-12-20T18:08:12.0534823Z Completed tests in pluginval / Restoring default layout
+Windows x64	pluginval	2026-12-20T18:08:12.0535947Z -----------------------------------------------------------------
+Windows x64	pluginval	2026-12-20T18:08:12.0536956Z Starting tests in: pluginval / Fuzz parameters...
+Windows x64	pluginval	2026-12-20T18:08:12.0538226Z Completed tests in pluginval / Fuzz parameters
+Windows x64	pluginval	2026-12-20T18:08:12.0539313Z SUCCESS
+Windows x64	Installer	﻿2026-12-20T18:08:12.0860191Z ##[group]Run $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+Windows x64	Installer	2026-12-20T18:08:12.0860646Z ^[[36;1m$iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0861105Z ^[[36;1mif (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; if ($LASTEXITCODE) { exit $LASTEXITCODE } }^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0861619Z ^[[36;1m& $iscc /Qp "/DAppVersion=$env:VERSION" "/DDist=$env:GITHUB_WORKSPACE\dist" `^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0862088Z ^[[36;1m  "/DRoot=$env:GITHUB_WORKSPACE\RadarVU" "/DOut=$env:GITHUB_WORKSPACE" RadarVU\installer\windows\RadarVU.iss^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0862491Z ^[[36;1mif ($LASTEXITCODE) { exit $LASTEXITCODE }^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0862766Z ^[[36;1m$exe = "RadarVU-$env:VERSION-windows-x64-setup.exe"^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0863103Z ^[[36;1m$hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0863429Z ^[[36;1m"$hash  $exe" | Set-Content -NoNewline "$exe.sha256"^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0863675Z ^[[36;1mGet-Content "$exe.sha256"^[[0m
+Windows x64	Installer	2026-12-20T18:08:12.0895690Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+Windows x64	Installer	2026-12-20T18:08:12.0895974Z env:
+Windows x64	Installer	2026-12-20T18:08:12.0896152Z   SDK_REF: 247999b364e2dac75458713f44e7f50ac17d7008
+Windows x64	Installer	2026-12-20T18:08:12.0896380Z   VST3_SDK_REF: v3.8.0_build_66
+Windows x64	Installer	2026-12-20T18:08:12.0896593Z   CLAP_VALIDATOR_REF: 0.4.1
+Windows x64	Installer	2026-12-20T18:08:12.0896791Z   PLUGINVAL_VERSION: v1.0.4
+Windows x64	Installer	2026-12-20T18:08:12.0896973Z   CARGO_TERM_COLOR: never
+Windows x64	Installer	2026-12-20T18:08:12.0897168Z   CARGO_HOME: C:\Users\runneradmin\.cargo
+Windows x64	Installer	2026-12-20T18:08:12.0897378Z   CARGO_INCREMENTAL: 0
+Windows x64	Installer	2026-12-20T18:08:12.0897540Z   VERSION: 2.0.0
+Windows x64	Installer	2026-12-20T18:08:12.0897691Z ##[endgroup]
+Windows x64	Installer	2026-12-20T18:08:15.3431555Z 
+Windows x64	Installer	2026-12-20T18:08:15.3431625Z 
+Windows x64	Installer	2026-12-20T18:08:20.9843996Z Preprocessingbc9cf640e2dcd26cc9cf32e112275e3a3243be6dab57b9919535fee37fce160c  RadarVU-2.0.0-windows-x64-setup.exe
+Linux x86_64	Archive	2026-12-20T18:03:47.3132393Z RadarVU-2.0.0-linux-x86_64/
+Linux x86_64	Archive	2026-12-20T18:03:47.3133182Z RadarVU-2.0.0-linux-x86_64/usr/
+Linux x86_64	Archive	2026-12-20T18:03:47.3134127Z RadarVU-2.0.0-linux-x86_64/usr/share/
+Linux x86_64	Archive	2026-12-20T18:03:47.3134820Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/
+Linux x86_64	Archive	2026-12-20T18:03:47.3135587Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/
+Linux x86_64	Archive	2026-12-20T18:03:47.3136674Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/
+Linux x86_64	Archive	2026-12-20T18:03:47.3137926Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/VST3-SDK-LICENSE-MIT.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3139357Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/GoodLookinDri-LICENSE.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3140208Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/CLAP-LICENSE.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3141103Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/Inter-OFL.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3141912Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/LV2-lv2-COPYING.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3143382Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/AudioUnitSDK-LICENSE-Apache-2.0.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3144410Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/JetBrainsMono-OFL.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3145236Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/BarlowCondensed-OFL.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3146150Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/VST-TRADEMARK-NOTICE.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3146871Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/SourceSansPro-OFL.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3147536Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/Rust-crates-LICENSES.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3153947Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/AAX-SDK-LICENSE.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3155180Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/OpenPluginSDK-LICENSE-MIT.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3156778Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/third-party/VST3-Usage-Guidelines.pdf
+Linux x86_64	Archive	2026-12-20T18:03:47.3176762Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/BINARY_LICENSE.txt
+Linux x86_64	Archive	2026-12-20T18:03:47.3177724Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/USER_MANUAL.md
+Linux x86_64	Archive	2026-12-20T18:03:47.3179144Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/THIRD_PARTY_LICENSES.md
+Linux x86_64	Archive	2026-12-20T18:03:47.3180061Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/LICENSE
+Linux x86_64	Archive	2026-12-20T18:03:47.3181028Z RadarVU-2.0.0-linux-x86_64/usr/share/doc/radarvu/CHANGELOG.md
+Linux x86_64	Archive	2026-12-20T18:03:47.3181870Z RadarVU-2.0.0-linux-x86_64/usr/lib/
+Linux x86_64	Archive	2026-12-20T18:03:47.3182509Z RadarVU-2.0.0-linux-x86_64/usr/lib/lv2/
+Linux x86_64	Archive	2026-12-20T18:03:47.3183142Z RadarVU-2.0.0-linux-x86_64/usr/lib/lv2/RadarVU.lv2/
+Linux x86_64	Archive	2026-12-20T18:03:47.3183984Z RadarVU-2.0.0-linux-x86_64/usr/lib/lv2/RadarVU.lv2/RadarVU.so
+Linux x86_64	Archive	2026-12-20T18:03:47.3374294Z RadarVU-2.0.0-linux-x86_64/usr/lib/lv2/RadarVU.lv2/RadarVU.ttl
+Linux x86_64	Archive	2026-12-20T18:03:47.3376366Z RadarVU-2.0.0-linux-x86_64/usr/lib/lv2/RadarVU.lv2/manifest.ttl
+Linux x86_64	Archive	2026-12-20T18:03:47.3377191Z RadarVU-2.0.0-linux-x86_64/usr/lib/clap/
+Linux x86_64	Archive	2026-12-20T18:03:47.3378070Z RadarVU-2.0.0-linux-x86_64/usr/lib/clap/RadarVU.clap
+Linux x86_64	Archive	2026-12-20T18:03:47.3572607Z RadarVU-2.0.0-linux-x86_64/usr/lib/vst3/
+Linux x86_64	Archive	2026-12-20T18:03:47.3573382Z RadarVU-2.0.0-linux-x86_64/usr/lib/vst3/RadarVU.vst3/
+Linux x86_64	Archive	2026-12-20T18:03:47.3574308Z RadarVU-2.0.0-linux-x86_64/usr/lib/vst3/RadarVU.vst3/Contents/
+Linux x86_64	Archive	2026-12-20T18:03:47.3575262Z RadarVU-2.0.0-linux-x86_64/usr/lib/vst3/RadarVU.vst3/Contents/x86_64-linux/
+Linux x86_64	Archive	2026-12-20T18:03:47.4455189Z RadarVU-2.0.0-linux-x86_64/usr/lib/vst3/RadarVU.vst3/Contents/x86_64-linux/RadarVU.so
+Linux x86_64	Archive	2026-12-20T18:03:47.4457415Z RadarVU-2.0.0-linux-x86_64/usr/lib/vst3/RadarVU.vst3/Contents/Resources/
+Linux x86_64	Archive	2026-12-20T18:03:47.4459401Z RadarVU-2.0.0-linux-x86_64/usr/lib/vst3/RadarVU.vst3/Contents/Resources/VST3-SDK-LICENSE.txt

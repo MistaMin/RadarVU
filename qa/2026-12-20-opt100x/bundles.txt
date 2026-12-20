@@ -1,0 +1,30 @@
+build commit: ac6a031f51a8d4814a18c00a3a24a956ec9882fa tree=eb42dd511cf1cc3c00faecd5ccf4fd3023dc764d
+== RadarVU.vst3 4.5M
+== RadarVU.component 4.4M
+== RadarVU.clap 4.3M
+== RadarVU.lv2 4.3M
+== RadarVU.aaxplugin 4.5M
+== lipo
+build/release-macos/bundles/RadarVU.vst3/Contents/MacOS/RadarVU: x86_64 arm64
+build/release-macos/bundles/RadarVU.component/Contents/MacOS/RadarVU: x86_64 arm64
+build/release-macos/bundles/RadarVU.clap/Contents/MacOS/RadarVU: x86_64 arm64
+build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib: x86_64 arm64
+build/release-macos/bundles/RadarVU.aaxplugin/Contents/MacOS/RadarVU: x86_64 arm64
+== minos (LC_BUILD_VERSION)
+build/release-macos/bundles/RadarVU.vst3/Contents/MacOS/RadarVU: 11.0
+build/release-macos/bundles/RadarVU.component/Contents/MacOS/RadarVU: 11.0
+build/release-macos/bundles/RadarVU.clap/Contents/MacOS/RadarVU: 11.0
+build/release-macos/bundles/RadarVU.lv2/RadarVU.dylib: 11.0
+build/release-macos/bundles/RadarVU.aaxplugin/Contents/MacOS/RadarVU: 11.0
+== Info.plist
+== build/release-macos/bundles/RadarVU.vst3/Contents/Info.plist
+  "CFBundleIdentifier" => "com.opengrid.radarvu.vst3"
+  "CFBundleShortVersionString" => "2.0.0"
+  "OGBuildClass" => "modern"
+  "OGMinOS" => "11.0"
+== build/release-macos/bundles/RadarVU.component/Contents/Info.plist
+      "factoryFunction" => "OpenPluginAUFactory"
+  "CFBundleIdentifier" => "com.opengrid.radarvu.au"
+  "CFBundleShortVersionString" => "2.0.0"
+  "OGBuildClass" => "modern"
+  "OGMinOS" => "11.0"
