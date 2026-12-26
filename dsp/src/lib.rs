@@ -1609,7 +1609,7 @@ fn paint_meter_readout(still: &mut Scene, s: &mut Scene, m: &Meter) {
     let peak = m.peak_db(0).max(m.peak_db(1));
     let head = format!("{} {}", extra::kind_name(m.kind), extra::signed_db(cur));
     s.text(Point::new(170.0, 524.0), head, meter_colour(cur, p), 22.0, false);
-    s.text(Point::new(414.0, 517.0), format!("PK {}", extra::signed_db(peak)), p.bright, 16.0, false);
+    s.text(Point::new(414.0, 524.0), format!("PK {}", extra::signed_db(peak)), p.bright, 16.0, false);
     phase_gauge(still, s, p, Rect::new(170.0, 536.0, 220.0, 10.0), m.correlation);
     if m.overs > 0 {
         s.text(Point::new(414.0, 535.0), format!("OVER {}", m.overs), p.amber, 11.0, false);
