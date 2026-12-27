@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Built on the current OpenPluginSDK. Parameters, IDs, saved projects, readings and the audio are unchanged.
+
 ## 2.0.1 (2026-12-20)
 
 - Faster metering and drawing with the same audio and the same pixels. The loudness and meter paths produce bit-identical readings, and the radar and spectrum draw pixel-identical frames.
